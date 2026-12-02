@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -287,7 +287,14 @@ const makeStyles = (colors: ThemePalette) =>
       marginHorizontal: space.lg,
       marginTop: space.lg,
     },
-    searchInput: { flex: 1, fontSize: 15, color: colors.navy, height: '100%' },
+    searchInput: {
+      flex: 1,
+      fontSize: 15,
+      color: colors.navy,
+      height: '100%',
+      // The pill already reads as the field; skip the browser's rectangle on web.
+      ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
+    },
     section: { marginTop: space.xxxl, marginBottom: space.md },
     shelf: { paddingHorizontal: space.lg, gap: space.md },
     chips: { paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.lg },
