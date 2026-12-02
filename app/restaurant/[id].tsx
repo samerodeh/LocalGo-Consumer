@@ -1,27 +1,39 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { accentGradient } from '../../src/theme/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { CartNotice } from '../../src/components/CartNotice';
 import { DisplayText } from '../../src/components/DisplayText';
 import { RemoteImage } from '../../src/components/RemoteImage';
+import { IconButton } from '../../src/components/ui/IconButton';
+import { Chip } from '../../src/components/ui/Chip';
+import { EmptyState } from '../../src/components/ui/EmptyState';
+import { MenuItemRow } from '../../src/components/menu/MenuItemRow';
+import { FeaturedItemCard } from '../../src/components/menu/FeaturedItemCard';
+import { FloatingCartBar } from '../../src/components/menu/FloatingCartBar';
 import { restaurantById } from '../../src/data/restaurants';
 import { menuCategoriesForRestaurant, menuItemsForRestaurant } from '../../src/data/menu';
 import type { MenuItem } from '../../src/types';
 import { useCartStore } from '../../src/store/cartStore';
 
+const HERO = 280;
+
 export default function RestaurantMenuScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const restaurant = restaurantById(String(id));
@@ -44,11 +56,42 @@ export default function RestaurantMenuScreen() {
     }
     return map;
   }, [restaurantMenuItems]);
+  // The first pictured item of each category: a quick visual tour of the menu.
+  const featured = useMemo(
+    () =>
+      categories
+        .map((c) => itemsByCategory[c]?.find((i) => i.imageURL))
+        .filter((i): i is MenuItem => Boolean(i))
+        .slice(0, 8),
+    [categories, itemsByCategory],
+  );
+
+  // Sticky category tabs: remember where each section starts so a tab can jump
+  // there, and highlight whichever section is under the tabs while scrolling.
+  const scrollRef = useRef<ScrollView>(null);
+  const tabsRef = useRef<ScrollView>(null);
+  const tabsY = useRef(0);
+  const sectionY = useRef<Record<string, number>>({});
+  const tabX = useRef<Record<string, number>>({});
+  // Section onLayout y is relative to the menu container; this holds the
+  // container's own offset in the scroll content so the two can be added.
+  const menuY = useRef(0);
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [stuck, setStuck] = useState(false);
+  const TAB_BAR_H = 56 + insets.top + 44;
+
+  const quantityOf = (itemId: string) => lines.find((l) => l.item.id === itemId)?.quantity ?? 0;
 
   if (!restaurant) {
     return (
-      <View style={styles.centered}>
-        <Text>Restaurant not found.</Text>
+      <View style={[styles.container, styles.centered]}>
+        <EmptyState
+          icon="storefront-outline"
+          title="Restaurant not found"
+          body="This restaurant isn't on LocalGO anymore."
+          actionLabel="Back to Home"
+          onAction={() => router.back()}
+        />
       </View>
     );
   }
@@ -58,132 +101,264 @@ export default function RestaurantMenuScreen() {
     router.push('/(tabs)/cart');
   };
 
+  const jumpTo = (category: string) => {
+    const y = sectionY.current[category];
+    if (y === undefined) return;
+    setActiveCategory(category);
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - TAB_BAR_H + 8), animated: true });
+  };
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    const nowStuck = y >= tabsY.current - 1;
+    if (nowStuck !== stuck) setStuck(nowStuck);
+    let current: string | null = null;
+    for (const c of categories) {
+      const top = sectionY.current[c];
+      if (top !== undefined && y + TAB_BAR_H >= top) current = c;
+    }
+    if (current !== activeCategory) {
+      setActiveCategory(current);
+      if (current && tabX.current[current] !== undefined) {
+        tabsRef.current?.scrollTo({ x: Math.max(0, tabX.current[current] - space.lg), animated: true });
+      }
+    }
+  };
+
+  const feeAmount = restaurant.deliveryFee.replace(/\s*delivery fee/i, '');
+
   return (
     <View style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: itemCount > 0 ? 100 : 24 }}>
-        {/* Hero */}
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={restaurant.hasMenu ? [2] : undefined}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        contentContainerStyle={{ paddingBottom: itemCount > 0 ? 120 : space.xxxl }}
+      >
+        {/* 0 — Hero */}
         <View>
           <RemoteImage
             urlString={restaurant.heroImageURL}
             fallbackIcon={restaurant.heroIcon}
-            style={styles.hero}
+            style={{ height: HERO, width: '100%' }}
             iconSize={64}
+            priority="high"
           />
-          <Pressable style={styles.backButton} onPress={() => router.back()} hitSlop={8}>
-            <Ionicons name="chevron-back" size={22} color={colors.navy} />
-          </Pressable>
+          <LinearGradient
+            colors={['transparent', colors.scrim]}
+            style={styles.heroScrim}
+            pointerEvents="none"
+          />
         </View>
 
-        <CartNotice />
-        {/* Header */}
-        <View style={styles.headerBlock}>
-          <View style={styles.headerRow}>
-            <RemoteImage
-              urlString={restaurant.logoURL}
-              fallbackIcon={restaurant.heroIcon}
-              style={styles.headerLogo}
-              iconSize={22}
-              borderRadius={26}
-            />
-            <DisplayText size={28} weight="bold" color={colors.navy}>
-              {restaurant.name}
-            </DisplayText>
+        {/* 1 — Header sheet */}
+        <View style={styles.sheet}>
+          <RemoteImage
+            urlString={restaurant.logoURL}
+            fallbackIcon={restaurant.heroIcon}
+            style={styles.logo}
+            iconSize={24}
+            borderRadius={34}
+          />
+          <DisplayText size={38} weight="black" accessibilityRole="header">
+            {restaurant.name}
+          </DisplayText>
+          <Text style={styles.cuisine}>{restaurant.cuisine}</Text>
+          <View style={styles.addressRow}>
+            <Ionicons name="location-outline" size={14} color={colors.textLight} />
+            <Text style={styles.address} numberOfLines={1}>
+              {restaurant.address}, {restaurant.distance} away
+            </Text>
           </View>
-          <View style={styles.subMetaRow}>
-            <Ionicons name="star" size={12} color={colors.star} />
-            <Text style={styles.subMetaStrong}>{restaurant.rating}</Text>
-            <Text style={styles.subMeta}>({restaurant.reviewCount} reviews)</Text>
-            <Text style={styles.dot}>•</Text>
-            <Text style={styles.subMeta}>{restaurant.cuisine}</Text>
-            <Text style={styles.dot}>•</Text>
-            <Text style={styles.subMeta}>{restaurant.distance}</Text>
-          </View>
-          <View style={styles.deliveryRow}>
-            <View style={styles.deliveryMeta}>
-              <Ionicons name="bicycle-outline" size={13} color={colors.textLight} />
-              <Text style={styles.subMeta}>{restaurant.deliveryFee}</Text>
-            </View>
-            <View style={styles.deliveryMeta}>
-              <Ionicons name="time-outline" size={13} color={colors.textLight} />
-              <Text style={styles.subMeta}>{restaurant.deliveryTime}</Text>
-            </View>
-          </View>
-        </View>
 
-        {/* Menu */}
-        {restaurant.hasMenu ? (
-          <View style={{ marginTop: 20, gap: 24 }}>
-            {categories.map((category) => (
-              <View key={category} style={{ gap: 10 }}>
-                <Text style={styles.categoryTitle}>{category}</Text>
-                <View style={{ gap: 10, paddingHorizontal: 16 }}>
-                  {itemsByCategory[category]?.map((item) => {
-                    const quantity = lines.find((l) => l.item.id === item.id)?.quantity ?? 0;
-                    return (
-                      <View key={item.id} style={styles.menuRow}>
-                        <RemoteImage
-                          urlString={item.imageURL}
-                          fallbackIcon={item.icon}
-                          style={styles.menuImage}
-                          iconSize={22}
-                          borderRadius={12}
-                        />
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={styles.itemName}>{item.name}</Text>
-                          {item.itemDescription ? (
-                            <Text style={styles.itemDesc} numberOfLines={2}>
-                              {item.itemDescription}
-                            </Text>
-                          ) : null}
-                          <Text style={styles.itemPrice}>${item.price.toFixed(2)}</Text>
-                        </View>
-                        <View style={styles.qtyControl}>
-                          {quantity > 0 ? (
-                            <>
-                              <Pressable onPress={() => decrement(item)} hitSlop={6}>
-                                <Ionicons name="remove-circle" size={26} color={colors.orange} />
-                              </Pressable>
-                              <Text style={styles.qtyText}>{quantity}</Text>
-                            </>
-                          ) : null}
-                          <Pressable onPress={() => add(item, restaurant.id)} hitSlop={6}>
-                            <Ionicons name="add-circle" size={26} color={colors.orange} />
-                          </Pressable>
-                        </View>
-                      </View>
-                    );
-                  })}
+          {/* Info strip, DoorDash style */}
+          <View style={styles.infoStrip}>
+            <InfoCell
+              top={
+                <View style={styles.inline}>
+                  <Ionicons name="star" size={14} color={colors.star} />
+                  <Text style={styles.infoTop}>{restaurant.rating}</Text>
                 </View>
+              }
+              bottom={`${restaurant.reviewCount} ratings`}
+              styles={styles}
+            />
+            <View style={styles.infoDivider} />
+            <InfoCell
+              top={<Text style={styles.infoTop}>{restaurant.deliveryTime}</Text>}
+              bottom="Delivery time"
+              styles={styles}
+            />
+            <View style={styles.infoDivider} />
+            <InfoCell
+              top={<Text style={styles.infoTop}>{feeAmount}</Text>}
+              bottom="Delivery fee"
+              styles={styles}
+            />
+          </View>
+          <CartNotice />
+
+          {restaurant.hasMenu && featured.length > 0 ? (
+            <View style={{ marginTop: space.xxl }}>
+              <DisplayText size={24} weight="bold" style={{ marginBottom: space.md }}>
+                Featured
+              </DisplayText>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginHorizontal: -space.lg }}
+                contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}
+              >
+                {featured.map((item) => (
+                  <FeaturedItemCard
+                    key={item.id}
+                    item={item}
+                    quantity={quantityOf(item.id)}
+                    onAdd={() => add(item, restaurant.id)}
+                    onRemove={() => decrement(item)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+
+        {/* 2 — Sticky category tabs (+ compact title once stuck) */}
+        {restaurant.hasMenu ? (
+          <View
+            onLayout={(e: LayoutChangeEvent) => {
+              tabsY.current = e.nativeEvent.layout.y;
+            }}
+            style={[
+              styles.tabsWrap,
+              stuck && { paddingTop: insets.top, borderBottomColor: colors.gray200 },
+            ]}
+          >
+            {stuck ? (
+              <View style={styles.compactHeader}>
+                <IconButton
+                  icon="chevron-back"
+                  variant="plain"
+                  accessibilityLabel="Back"
+                  onPress={() => router.back()}
+                  size={36}
+                />
+                <Text style={styles.compactTitle} numberOfLines={1}>
+                  {restaurant.name}
+                </Text>
+                <View style={{ width: 36 }} />
+              </View>
+            ) : null}
+            <ScrollView
+              ref={tabsRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.tabs}
+            >
+              {categories.map((category) => (
+                <View
+                  key={category}
+                  onLayout={(e) => {
+                    tabX.current[category] = e.nativeEvent.layout.x;
+                  }}
+                >
+                  <Chip
+                    label={category}
+                    active={activeCategory === category}
+                    onPress={() => jumpTo(category)}
+                  />
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {/* 3 — Menu */}
+        {restaurant.hasMenu ? (
+          <View
+            style={styles.menu}
+            onLayout={(e) => {
+              // Re-base every section once the container settles.
+              const delta = e.nativeEvent.layout.y - menuY.current;
+              menuY.current = e.nativeEvent.layout.y;
+              for (const k of Object.keys(sectionY.current)) sectionY.current[k] += delta;
+            }}
+          >
+            {categories.map((category) => (
+              <View
+                key={category}
+                onLayout={(e) => {
+                  sectionY.current[category] = e.nativeEvent.layout.y + menuY.current;
+                }}
+                style={styles.section}
+              >
+                <DisplayText size={26} weight="bold">
+                  {category}
+                </DisplayText>
+                <Text style={styles.sectionCount}>
+                  {itemsByCategory[category]?.length ?? 0} items
+                </Text>
+                {itemsByCategory[category]?.map((item, i) => (
+                  <View
+                    key={item.id}
+                    style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.gray200 } : null}
+                  >
+                    <MenuItemRow
+                      item={item}
+                      quantity={quantityOf(item.id)}
+                      onAdd={() => add(item, restaurant.id)}
+                      onRemove={() => decrement(item)}
+                    />
+                  </View>
+                ))}
               </View>
             ))}
           </View>
         ) : (
-          <View style={styles.comingSoon}>
-            <Ionicons name="restaurant-outline" size={52} color={colors.orangeLight} />
-            <Text style={styles.comingSoonTitle}>Menu coming soon</Text>
-            <Text style={styles.comingSoonBody}>
-              {restaurant.name} isn't taking orders on LocalGO just yet. Check back soon!
-            </Text>
+          <View style={{ paddingTop: space.xxxl }}>
+            <EmptyState
+              icon="restaurant-outline"
+              title="Menu coming soon"
+              body={`${restaurant.name} isn't taking orders on LocalGO yet. Check back soon.`}
+            />
           </View>
         )}
       </ScrollView>
 
-      {/* Cart summary bar */}
-      {restaurant.hasMenu && itemCount > 0 ? (
-        <Pressable style={styles.cartBarWrap} onPress={goToCart}>
-          <LinearGradient
-            colors={accentGradient as unknown as [string, string]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.cartBar}
-          >
-            <Text style={styles.cartBarText}>
-              {itemCount} item{itemCount === 1 ? '' : 's'}
-            </Text>
-            <Text style={styles.cartBarText}>View Cart • ${subtotal.toFixed(2)}</Text>
-          </LinearGradient>
-        </Pressable>
+      {/* Floating back button over the hero (the sticky header takes over once scrolled) */}
+      {!stuck ? (
+        <View style={[styles.floatingBack, { top: insets.top + space.sm }]}>
+          <IconButton
+            icon="chevron-back"
+            variant="glass"
+            accessibilityLabel="Back"
+            onPress={() => router.back()}
+          />
+        </View>
       ) : null}
+
+      {restaurant.hasMenu && itemCount > 0 ? (
+        <FloatingCartBar itemCount={itemCount} subtotal={subtotal} onPress={goToCart} />
+      ) : null}
+    </View>
+  );
+}
+
+function InfoCell({
+  top,
+  bottom,
+  styles,
+}: {
+  top: React.ReactNode;
+  bottom: string;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  return (
+    <View style={styles.infoCell}>
+      {top}
+      <Text style={styles.infoBottom}>{bottom}</Text>
     </View>
   );
 }
@@ -191,59 +366,65 @@ export default function RestaurantMenuScreen() {
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.offWhite },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  hero: { height: 240, width: '100%' },
-  backButton: {
-    position: 'absolute',
-    top: 52,
-    left: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerBlock: { paddingHorizontal: 16, paddingTop: 16, gap: 8 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerLogo: { width: 52, height: 52, borderWidth: 1, borderColor: colors.gray200 },
-  subMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
-  subMetaStrong: { fontSize: 12, fontWeight: '700', color: colors.navy },
-  subMeta: { fontSize: 12, color: colors.textLight },
-  dot: { fontSize: 12, color: colors.textLight },
-  deliveryRow: { flexDirection: 'row', gap: 16, marginTop: 2 },
-  deliveryMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  categoryTitle: { fontSize: 17, fontWeight: '700', color: colors.navy, paddingHorizontal: 16 },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: colors.white,
-    borderRadius: 14,
-    padding: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  menuImage: { width: 56, height: 56 },
-  itemName: { fontSize: 14, fontWeight: '700', color: colors.navy },
-  itemDesc: { fontSize: 12, color: colors.textLight },
-  itemPrice: { fontSize: 12, fontWeight: '600', color: colors.orange },
-  qtyControl: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  qtyText: { fontSize: 14, fontWeight: '700', minWidth: 16, textAlign: 'center', color: colors.navy },
-  comingSoon: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 60, gap: 12 },
-  comingSoonTitle: { fontSize: 17, fontWeight: '700', color: colors.navy },
-  comingSoonBody: { fontSize: 14, color: colors.textLight, textAlign: 'center' },
-  cartBarWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingBottom: 24 },
-  cartBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderRadius: 14,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-  },
-  cartBarText: { color: colors.white, fontSize: 15, fontWeight: '600' },
-});
+    centered: { alignItems: 'center', justifyContent: 'center' },
+    heroScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: HERO * 0.6 },
+    floatingBack: { position: 'absolute', left: space.lg },
+    sheet: {
+      marginTop: -28,
+      backgroundColor: colors.offWhite,
+      borderTopLeftRadius: radius.xxl,
+      borderTopRightRadius: radius.xxl,
+      paddingHorizontal: space.lg,
+      paddingTop: 44,
+      paddingBottom: space.lg,
+    },
+    logo: {
+      position: 'absolute',
+      top: -34,
+      left: space.lg,
+      width: 68,
+      height: 68,
+      borderWidth: 4,
+      borderColor: colors.offWhite,
+    },
+    cuisine: { fontSize: 15, color: colors.textLight, marginTop: 2 },
+    addressRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+    address: { fontSize: 13, color: colors.textLight, flexShrink: 1 },
+    infoStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: space.lg,
+      borderWidth: 1,
+      borderColor: colors.gray200,
+      borderRadius: radius.lg,
+      paddingVertical: space.md,
+      backgroundColor: colors.white,
+    },
+    infoCell: { flex: 1, alignItems: 'center', gap: 2 },
+    infoDivider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.gray200 },
+    inline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    infoTop: { fontSize: 16, fontWeight: '800', color: colors.navy },
+    infoBottom: { fontSize: 12, color: colors.textLight },
+    tabsWrap: {
+      backgroundColor: colors.offWhite,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: 'transparent',
+    },
+    compactHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: space.sm,
+      height: 44,
+    },
+    compactTitle: {
+      flex: 1,
+      textAlign: 'center',
+      fontSize: 16,
+      fontWeight: '800',
+      color: colors.navy,
+    },
+    tabs: { paddingHorizontal: space.lg, paddingVertical: 10, gap: space.sm },
+    menu: { paddingHorizontal: space.lg, paddingTop: space.sm },
+    section: { paddingTop: space.xxl },
+    sectionCount: { fontSize: 13, color: colors.textLight, marginTop: 2, marginBottom: space.xs },
+  });
