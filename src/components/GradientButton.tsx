@@ -1,6 +1,5 @@
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -8,7 +7,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { accentGradient, colors, radius } from '../theme/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { accentGradient, radius } from '../theme/theme';
+import { useTheme } from '../theme/ThemeContext';
+import type { IoniconName } from '../types';
+import { PressableScale } from './ui/PressableScale';
 
 interface Props {
   title: string;
@@ -17,6 +20,9 @@ interface Props {
   disabled?: boolean;
   height?: number;
   style?: StyleProp<ViewStyle>;
+  /** Right-aligned value, e.g. the order total on a checkout button. */
+  trailing?: string;
+  icon?: IoniconName;
 }
 
 /** Primary CTA — the orange→orangeDark accent gradient used across the app. */
@@ -25,44 +31,62 @@ export function GradientButton({
   onPress,
   loading = false,
   disabled = false,
-  height = 52,
+  height = 54,
   style,
+  trailing,
+  icon,
 }: Props) {
+  const { colors } = useTheme();
+  const inactive = disabled || loading;
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
-      disabled={disabled || loading}
-      style={({ pressed }) => [{ opacity: pressed || disabled ? 0.85 : 1 }, style]}
+      disabled={inactive}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityLabel={trailing ? `${title}, ${trailing}` : title}
+      style={[{ opacity: disabled ? 0.55 : 1 }, style]}
     >
       <LinearGradient
         colors={accentGradient as unknown as [string, string]}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.button, { height }]}
+        end={{ x: 1, y: 0 }}
+        style={[
+          styles.button,
+          { height, shadowColor: colors.orange },
+          trailing ? styles.split : null,
+        ]}
       >
         {loading ? (
-          <View style={styles.row}>
-            <ActivityIndicator color={colors.white} />
-          </View>
+          <ActivityIndicator color={colors.onAccent} />
         ) : (
-          <Text style={styles.label}>{title}</Text>
+          <>
+            <View style={styles.row}>
+              {icon ? <Ionicons name={icon} size={18} color={colors.onAccent} /> : null}
+              <Text style={[styles.label, { color: colors.onAccent }]}>{title}</Text>
+            </View>
+            {trailing ? (
+              <Text style={[styles.label, { color: colors.onAccent }]}>{trailing}</Text>
+            ) : null}
+          </>
         )}
       </LinearGradient>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.orange,
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
+    paddingHorizontal: 22,
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
+  split: { flexDirection: 'row', justifyContent: 'space-between' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  label: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  label: { fontSize: 16, fontWeight: '700' },
 });
