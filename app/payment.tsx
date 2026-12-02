@@ -6,13 +6,15 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius } from '../src/theme/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { accentGradient, elevation, radius, space } from '../src/theme/theme';
+import { IconButton } from '../src/components/ui/IconButton';
+import { TextField } from '../src/components/ui/TextField';
 import { useTheme, type ThemePalette } from '../src/theme/ThemeContext';
 import { DisplayText } from '../src/components/DisplayText';
 import { GradientButton } from '../src/components/GradientButton';
@@ -62,27 +64,37 @@ export default function PaymentScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <DisplayText size={24} weight="bold" color={colors.navy}>
-          Payment Methods
+        <DisplayText size={32} weight="black" accessibilityRole="header">
+          Payment methods
         </DisplayText>
-        <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="close" size={26} color={colors.navy} />
-        </Pressable>
+        <IconButton icon="close" accessibilityLabel="Close" onPress={() => router.back()} />
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }}
+          keyboardShouldPersistTaps="handled"
+        >
           {cards.map((card) => (
-            <Pressable key={card.id} style={styles.cardRow} onPress={() => setDefault(card.id)}>
+            <Pressable
+              key={card.id}
+              style={[styles.cardRow, card.isDefault && styles.cardRowActive]}
+              onPress={() => setDefault(card.id)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: card.isDefault }}
+            >
               <View style={styles.brandChip}>
-                <Ionicons name="card" size={20} color={colors.white} />
+                <Ionicons name="card" size={18} color={colors.navy} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardBrand}>
                   {card.brand} •••• {card.last4}
                 </Text>
                 <Text style={styles.cardMeta}>
-                  {card.cardholder} · exp {card.expMonth}/{card.expYear}
+                  {card.cardholder}, expires {card.expMonth}/{card.expYear}
                 </Text>
               </View>
               {card.isDefault ? (
@@ -90,7 +102,12 @@ export default function PaymentScreen() {
                   <Text style={styles.defaultPillText}>Default</Text>
                 </View>
               ) : null}
-              <Pressable onPress={() => remove(card.id)} hitSlop={8}>
+              <Pressable
+                onPress={() => remove(card.id)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${card.brand} ending ${card.last4}`}
+              >
                 <Ionicons name="trash-outline" size={20} color={colors.gray400} />
               </Pressable>
             </Pressable>
@@ -99,66 +116,71 @@ export default function PaymentScreen() {
           {adding ? (
             <View style={styles.form}>
               {/* Card preview */}
-              <View style={styles.preview}>
+              <LinearGradient
+                colors={accentGradient as unknown as [string, string]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.preview}
+              >
                 <View style={styles.previewTop}>
-                  <Ionicons name="card" size={26} color={colors.white} />
+                  <Ionicons name="card" size={26} color={colors.onAccent} />
                   <Text style={styles.previewBrand}>{brand}</Text>
                 </View>
                 <Text style={styles.previewNumber}>
                   {formatCardNumber(number) || '•••• •••• •••• ••••'}
                 </Text>
                 <View style={styles.previewBottom}>
-                  <Text style={styles.previewName}>{cardholder.toUpperCase() || 'CARDHOLDER NAME'}</Text>
+                  <Text style={styles.previewName}>
+                    {cardholder.toUpperCase() || 'CARDHOLDER NAME'}
+                  </Text>
                   <Text style={styles.previewExp}>{expiry || 'MM/YY'}</Text>
                 </View>
-              </View>
+              </LinearGradient>
 
-              <TextInput
+              <TextField
+                icon="person-outline"
                 placeholder="Cardholder name"
-                placeholderTextColor={colors.gray400}
                 value={cardholder}
                 onChangeText={(t) => {
                   setCardholder(t);
                   if (error) setError(null);
                 }}
                 autoCapitalize="words"
-                style={styles.input}
               />
-              <TextInput
+              <TextField
+                icon="card-outline"
                 placeholder="Card number"
-                placeholderTextColor={colors.gray400}
                 value={formatCardNumber(number)}
                 onChangeText={(t) => {
                   setNumber(t);
                   if (error) setError(null);
                 }}
                 keyboardType="number-pad"
-                style={styles.input}
               />
               <View style={styles.inlineRow}>
-                <TextInput
-                  placeholder="MM/YY"
-                  placeholderTextColor={colors.gray400}
-                  value={expiry}
-                  onChangeText={(t) => {
-                    setExpiry(formatExpiry(t));
-                    if (error) setError(null);
-                  }}
-                  keyboardType="number-pad"
-                  style={[styles.input, { flex: 1 }]}
-                />
-                <TextInput
-                  placeholder="CVV"
-                  placeholderTextColor={colors.gray400}
-                  value={cvv}
-                  onChangeText={(t) => {
-                    setCvv(t.replace(/\D/g, '').slice(0, 4));
-                    if (error) setError(null);
-                  }}
-                  keyboardType="number-pad"
-                  secureTextEntry
-                  style={[styles.input, { flex: 1 }]}
-                />
+                <View style={{ flex: 1 }}>
+                  <TextField
+                    placeholder="MM/YY"
+                    value={expiry}
+                    onChangeText={(t) => {
+                      setExpiry(formatExpiry(t));
+                      if (error) setError(null);
+                    }}
+                    keyboardType="number-pad"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <TextField
+                    placeholder="CVV"
+                    value={cvv}
+                    onChangeText={(t) => {
+                      setCvv(t.replace(/\D/g, '').slice(0, 4));
+                      if (error) setError(null);
+                    }}
+                    keyboardType="number-pad"
+                    secureTextEntry
+                  />
+                </View>
               </View>
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -173,8 +195,14 @@ export default function PaymentScreen() {
               <GradientButton title="Save Card" onPress={onSave} style={{ marginTop: 4 }} />
             </View>
           ) : (
-            <Pressable style={styles.addButton} onPress={() => setAdding(true)}>
-              <Ionicons name="add" size={20} color={colors.orange} />
+            <Pressable
+              style={styles.addButton}
+              onPress={() => setAdding(true)}
+              accessibilityRole="button"
+            >
+              <View style={styles.addIcon}>
+                <Ionicons name="add" size={20} color={colors.orange} />
+              </View>
               <Text style={styles.addButtonText}>Add a new card</Text>
             </Pressable>
           )}
@@ -191,73 +219,81 @@ const makeStyles = (colors: ThemePalette) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
     },
     cardRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: space.md,
       backgroundColor: colors.white,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      padding: 14,
+      borderRadius: radius.xl,
+      borderWidth: 2,
+      borderColor: 'transparent',
+      padding: space.md,
+      ...elevation('card', colors.shadow),
     },
+    cardRowActive: { borderColor: colors.orange },
     brandChip: {
-      width: 42,
-      height: 30,
-      borderRadius: 6,
-      backgroundColor: colors.navyMid,
+      width: 44,
+      height: 32,
+      borderRadius: radius.sm,
+      backgroundColor: colors.gray100,
       alignItems: 'center',
       justifyContent: 'center',
     },
     cardBrand: { fontSize: 15, fontWeight: '700', color: colors.navy },
-    cardMeta: { fontSize: 12, color: colors.textLight, marginTop: 2 },
+    cardMeta: { fontSize: 13, color: colors.textLight, marginTop: 2 },
     defaultPill: {
-      backgroundColor: colors.orange,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 999,
+      backgroundColor: colors.orangeTint,
+      paddingHorizontal: 10,
+      height: 24,
+      justifyContent: 'center',
+      borderRadius: radius.pill,
     },
-    defaultPillText: { color: colors.white, fontSize: 11, fontWeight: '700' },
-    form: { backgroundColor: colors.white, borderRadius: 14, padding: 14, gap: 12, marginTop: 4 },
+    defaultPillText: { color: colors.orangeDark, fontSize: 12, fontWeight: '700' },
+    form: {
+      backgroundColor: colors.white,
+      borderRadius: radius.xl,
+      padding: space.lg,
+      gap: space.md,
+      marginTop: space.xs,
+      ...elevation('card', colors.shadow),
+    },
     preview: {
-      backgroundColor: colors.navy,
-      borderRadius: radius.lg,
-      padding: 18,
-      gap: 18,
+      borderRadius: radius.xl,
+      padding: space.xl,
+      gap: space.lg,
       justifyContent: 'space-between',
-      minHeight: 150,
+      minHeight: 170,
+      marginBottom: space.xs,
     },
     previewTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    previewBrand: { color: colors.offWhite, fontSize: 15, fontWeight: '700' },
-    previewNumber: { color: colors.offWhite, fontSize: 20, letterSpacing: 2, fontWeight: '600' },
+    previewBrand: { color: colors.onAccent, fontSize: 16, fontWeight: '800' },
+    previewNumber: { color: colors.onAccent, fontSize: 21, letterSpacing: 2, fontWeight: '700' },
     previewBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    previewName: { color: colors.gray400, fontSize: 12, fontWeight: '600' },
-    previewExp: { color: colors.gray400, fontSize: 12, fontWeight: '600' },
-    input: {
-      backgroundColor: colors.gray100,
-      borderRadius: radius.md,
-      padding: 14,
-      fontSize: 15,
-      color: colors.navy,
-    },
-    inlineRow: { flexDirection: 'row', gap: 12 },
-    error: { color: colors.danger, fontSize: 13 },
+    previewName: { color: colors.onAccent, opacity: 0.85, fontSize: 13, fontWeight: '600' },
+    previewExp: { color: colors.onAccent, opacity: 0.85, fontSize: 13, fontWeight: '600' },
+    inlineRow: { flexDirection: 'row', gap: space.md },
+    error: { color: colors.danger, fontSize: 14, fontWeight: '600' },
     secureNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    secureText: { flex: 1, fontSize: 11.5, color: colors.textLight, lineHeight: 16 },
+    secureText: { flex: 1, fontSize: 12.5, color: colors.textLight, lineHeight: 17 },
     addButton: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
+      gap: space.md,
       backgroundColor: colors.white,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      borderStyle: 'dashed',
-      paddingVertical: 16,
+      borderRadius: radius.xl,
+      padding: space.md,
+      ...elevation('card', colors.shadow),
     },
-    addButtonText: { fontSize: 15, fontWeight: '600', color: colors.orange },
+    addIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.md,
+      backgroundColor: colors.orangeTint,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addButtonText: { fontSize: 15, fontWeight: '700', color: colors.navy },
   });
