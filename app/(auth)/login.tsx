@@ -28,7 +28,8 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const passwordRef = useRef<TextInput>(null);
-  const { login, isLoading, errorMessage, clearError, signUpNotice, clearSignUpNotice } = useAuthStore();
+  const { login, isLoading, errorMessage, clearError, signUpNotice, clearSignUpNotice } =
+    useAuthStore();
 
   const submit = () => {
     clearSignUpNotice();
@@ -56,7 +57,12 @@ export default function LoginScreen() {
             >
               <Ionicons name="bag-handle" size={30} color={colors.onAccent} />
             </LinearGradient>
-            <DisplayText size={60} weight="heavy" style={styles.wordmark} accessibilityRole="header">
+            <DisplayText
+              size={60}
+              weight="heavy"
+              style={styles.wordmark}
+              accessibilityRole="header"
+            >
               <Text style={{ color: colors.navy }}>Local</Text>
               <Text style={{ color: colors.orange }}>GO</Text>
             </DisplayText>

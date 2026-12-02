@@ -20,7 +20,9 @@ export function SectionHeader({ title, subtitle, actionLabel, onAction, style }:
         <DisplayText size={24} weight="bold" accessibilityRole="header">
           {title}
         </DisplayText>
-        {subtitle ? <Text style={[styles.sub, { color: colors.textLight }]}>{subtitle}</Text> : null}
+        {subtitle ? (
+          <Text style={[styles.sub, { color: colors.textLight }]}>{subtitle}</Text>
+        ) : null}
       </View>
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} hitSlop={8} accessibilityRole="button">

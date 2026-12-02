@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
@@ -60,9 +69,27 @@ export default function SettingsScreen() {
 
         {/* Shortcuts, Uber-style */}
         <View style={styles.tiles}>
-          <Tile icon="receipt" label="Orders" onPress={() => router.push('/(tabs)/orders')} styles={styles} colors={colors} />
-          <Tile icon="card" label="Payment" onPress={() => router.push('/payment')} styles={styles} colors={colors} />
-          <Tile icon="location" label="Addresses" onPress={() => router.push('/address')} styles={styles} colors={colors} />
+          <Tile
+            icon="receipt"
+            label="Orders"
+            onPress={() => router.push('/(tabs)/orders')}
+            styles={styles}
+            colors={colors}
+          />
+          <Tile
+            icon="card"
+            label="Payment"
+            onPress={() => router.push('/payment')}
+            styles={styles}
+            colors={colors}
+          />
+          <Tile
+            icon="location"
+            label="Addresses"
+            onPress={() => router.push('/address')}
+            styles={styles}
+            colors={colors}
+          />
         </View>
 
         {/* Account */}
@@ -74,7 +101,12 @@ export default function SettingsScreen() {
             styles={styles}
             colors={colors}
           />
-          <SettingsRow icon="notifications-outline" label="Notifications" styles={styles} colors={colors} />
+          <SettingsRow
+            icon="notifications-outline"
+            label="Notifications"
+            styles={styles}
+            colors={colors}
+          />
           <SettingsRow
             icon="card-outline"
             label="Payment methods"
@@ -303,7 +335,12 @@ const makeStyles = (colors: ThemePalette) =>
       justifyContent: 'center',
     },
     signOutText: { color: colors.navy, fontSize: 16, fontWeight: '700' },
-    deleteAccount: { paddingVertical: 12, alignItems: 'center', minHeight: 48, justifyContent: 'center' },
+    deleteAccount: {
+      paddingVertical: 12,
+      alignItems: 'center',
+      minHeight: 48,
+      justifyContent: 'center',
+    },
     deleteAccountText: {
       color: colors.danger,
       fontSize: 14,

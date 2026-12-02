@@ -178,10 +178,7 @@ export default function AddressScreen() {
         (a) => key(a.addressLine, a.postalCode, a.apartmentSuite) === newKey,
       );
       if (isDuplicate) {
-        Alert.alert(
-          'Address already saved',
-          'You already have this address in your list.',
-        );
+        Alert.alert('Address already saved', 'You already have this address in your list.');
         return;
       }
       await save({
@@ -309,7 +306,11 @@ export default function AddressScreen() {
                     autoCorrect={false}
                   />
                   {searching ? (
-                    <ActivityIndicator size="small" color={colors.gray400} style={styles.searchSpinner} />
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.gray400}
+                      style={styles.searchSpinner}
+                    />
                   ) : null}
                 </View>
 

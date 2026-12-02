@@ -112,7 +112,13 @@ export default function SignUpScreen() {
             title="Create Account"
             loading={isLoading}
             onPress={async () => {
-              const created = await signUp({ firstName, lastName, email, password, confirmPassword });
+              const created = await signUp({
+                firstName,
+                lastName,
+                email,
+                password,
+                confirmPassword,
+              });
               if (created) router.replace('/(auth)/login');
             }}
             style={styles.cta}
@@ -120,7 +126,11 @@ export default function SignUpScreen() {
 
           <View style={{ flex: 1 }} />
 
-          <Pressable style={styles.signinLink} onPress={() => router.back()} accessibilityRole="link">
+          <Pressable
+            style={styles.signinLink}
+            onPress={() => router.back()}
+            accessibilityRole="link"
+          >
             <Text style={styles.mutedText}>Already have an account? </Text>
             <Text style={styles.accentText}>Sign In</Text>
           </Pressable>

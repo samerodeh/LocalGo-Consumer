@@ -32,12 +32,7 @@ export function CategoryRail({ tiles, active, onSelect }: Props) {
             pressedScale={0.94}
             style={styles.tile}
           >
-            <View
-              style={[
-                styles.ring,
-                { borderColor: selected ? colors.orange : 'transparent' },
-              ]}
-            >
+            <View style={[styles.ring, { borderColor: selected ? colors.orange : 'transparent' }]}>
               <RemoteImage
                 urlString={tile.imageURL}
                 fallbackIcon={tile.icon}

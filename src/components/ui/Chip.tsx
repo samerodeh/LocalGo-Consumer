@@ -37,7 +37,9 @@ export function Chip({ label, active = false, icon, sublabel, tall, onPress }: P
       {icon ? <Ionicons name={icon} size={15} color={fg} /> : null}
       <Text style={[styles.label, { color: fg }]}>{label}</Text>
       {sublabel ? (
-        <Text style={[styles.sub, { color: active ? colors.gray300 : colors.textLight }]}>{sublabel}</Text>
+        <Text style={[styles.sub, { color: active ? colors.gray300 : colors.textLight }]}>
+          {sublabel}
+        </Text>
       ) : null}
     </PressableScale>
   );

@@ -1,5 +1,12 @@
 import { forwardRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { radius, space } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
@@ -24,7 +31,9 @@ export const TextField = forwardRef<TextInput, Props>(function TextField(
 
   return (
     <View style={[styles.wrap, { backgroundColor: colors.gray100, borderColor: ring }]}>
-      {icon ? <Ionicons name={icon} size={19} color={focused ? colors.navy : colors.textLight} /> : null}
+      {icon ? (
+        <Ionicons name={icon} size={19} color={focused ? colors.navy : colors.textLight} />
+      ) : null}
       <TextInput
         ref={ref}
         placeholderTextColor={colors.textLight}
@@ -48,7 +57,11 @@ export const TextField = forwardRef<TextInput, Props>(function TextField(
           accessibilityRole="button"
           accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
         >
-          <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={colors.textLight} />
+          <Ionicons
+            name={hidden ? 'eye-outline' : 'eye-off-outline'}
+            size={20}
+            color={colors.textLight}
+          />
         </Pressable>
       ) : null}
     </View>

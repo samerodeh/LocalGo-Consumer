@@ -54,7 +54,11 @@ export function QuantityStepper({
 
   return (
     <View
-      style={[styles.pill, { height: h, backgroundColor: colors.navy }, elevation('card', colors.shadow)]}
+      style={[
+        styles.pill,
+        { height: h, backgroundColor: colors.navy },
+        elevation('card', colors.shadow),
+      ]}
     >
       <PressableScale
         onPress={onRemove}

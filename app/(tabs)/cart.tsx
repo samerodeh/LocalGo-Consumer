@@ -65,7 +65,10 @@ export default function CartScreen() {
   const startCheckout = () => {
     const cart = useCartStore.getState();
     if (serverCartEnabled && (cart.busy || cart.pending || cart.revision === null)) {
-      Alert.alert('Cart not ready', 'Load your server cart and reconcile pending requests before checkout.');
+      Alert.alert(
+        'Cart not ready',
+        'Load your server cart and reconcile pending requests before checkout.',
+      );
       return;
     }
     if (!hasValidLocation) {
@@ -188,7 +191,10 @@ export default function CartScreen() {
             </Pressable>
           ) : null}
           {lines.map((line, i) => (
-            <View key={line.item.id} style={[styles.row, (i > 0 || restaurant) && styles.rowDivider]}>
+            <View
+              key={line.item.id}
+              style={[styles.row, (i > 0 || restaurant) && styles.rowDivider]}
+            >
               <RemoteImage
                 urlString={line.item.imageURL}
                 fallbackIcon={line.item.icon}
@@ -243,7 +249,9 @@ export default function CartScreen() {
               style={[styles.addressTitle, !hasValidLocation && { color: colors.danger }]}
               numberOfLines={1}
             >
-              {hasValidLocation && defaultAddress ? defaultAddress.addressLine : 'Add a delivery address'}
+              {hasValidLocation && defaultAddress
+                ? defaultAddress.addressLine
+                : 'Add a delivery address'}
             </Text>
             <Text style={styles.addressSub} numberOfLines={1}>
               {hasValidLocation && defaultAddress
@@ -277,7 +285,12 @@ export default function CartScreen() {
                 }}
               />
             ))}
-            <Chip label="Custom" tall active={tipPercent === null} onPress={() => setTipPercent(null)} />
+            <Chip
+              label="Custom"
+              tall
+              active={tipPercent === null}
+              onPress={() => setTipPercent(null)}
+            />
           </ScrollView>
           {tipPercent === null ? (
             <View style={styles.customTipRow}>
@@ -377,7 +390,12 @@ const makeStyles = (colors: ThemePalette) =>
       marginTop: space.xxl,
       marginBottom: space.md,
     },
-    storeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingBottom: space.md },
+    storeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      paddingBottom: space.md,
+    },
     storeLogo: { width: 40, height: 40 },
     storeName: { fontSize: 16, fontWeight: '800', color: colors.navy },
     storeMeta: { fontSize: 13, color: colors.textLight },
@@ -397,7 +415,13 @@ const makeStyles = (colors: ThemePalette) =>
     rowName: { fontSize: 15, fontWeight: '700', color: colors.navy },
     rowPrice: { fontSize: 14, color: colors.textLight, fontWeight: '600' },
     addressCard: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-    iconTile: { width: 44, height: 44, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+    iconTile: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     addressTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
     addressSub: { fontSize: 13, color: colors.textLight, marginTop: 2 },
     tipSub: { fontSize: 13, color: colors.textLight },
@@ -412,7 +436,13 @@ const makeStyles = (colors: ThemePalette) =>
       marginTop: space.md,
     },
     customTipDollar: { fontSize: 16, fontWeight: '700', color: colors.navy },
-    customTipInput: { flex: 1, paddingVertical: 12, paddingHorizontal: 6, fontSize: 16, color: colors.navy },
+    customTipInput: {
+      flex: 1,
+      paddingVertical: 12,
+      paddingHorizontal: 6,
+      fontSize: 16,
+      color: colors.navy,
+    },
     summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
     summaryLabel: { fontSize: 15, color: colors.textLight },
     summaryValue: { fontSize: 15, color: colors.navy, fontWeight: '600' },

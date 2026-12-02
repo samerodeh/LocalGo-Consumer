@@ -18,7 +18,9 @@ export function Avatar({ firstName = '', lastName = '', size = 40 }: Props) {
         { width: size, height: size, borderRadius: size / 2, backgroundColor: colors.orangeTint },
       ]}
     >
-      <Text style={[styles.text, { color: colors.orangeDark, fontSize: size * 0.38 }]}>{initials}</Text>
+      <Text style={[styles.text, { color: colors.orangeDark, fontSize: size * 0.38 }]}>
+        {initials}
+      </Text>
     </View>
   );
 }

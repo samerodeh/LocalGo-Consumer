@@ -120,7 +120,10 @@ export default function RestaurantMenuScreen() {
     if (current !== activeCategory) {
       setActiveCategory(current);
       if (current && tabX.current[current] !== undefined) {
-        tabsRef.current?.scrollTo({ x: Math.max(0, tabX.current[current] - space.lg), animated: true });
+        tabsRef.current?.scrollTo({
+          x: Math.max(0, tabX.current[current] - space.lg),
+          animated: true,
+        });
       }
     }
   };
@@ -303,7 +306,14 @@ export default function RestaurantMenuScreen() {
                 {itemsByCategory[category]?.map((item, i) => (
                   <View
                     key={item.id}
-                    style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.gray200 } : null}
+                    style={
+                      i > 0
+                        ? {
+                            borderTopWidth: StyleSheet.hairlineWidth,
+                            borderTopColor: colors.gray200,
+                          }
+                        : null
+                    }
                   >
                     <MenuItemRow
                       item={item}
