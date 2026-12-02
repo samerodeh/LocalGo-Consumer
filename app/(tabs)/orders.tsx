@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,16 +9,22 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius } from '../../src/theme/theme';
+import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
 import { OrderStatusBadge } from '../../src/components/OrderStatusBadge';
+import { RemoteImage } from '../../src/components/RemoteImage';
+import { EmptyState } from '../../src/components/ui/EmptyState';
+import { OrderProgressBar } from '../../src/components/ui/OrderProgressBar';
+import { PressableScale } from '../../src/components/ui/PressableScale';
+import { restaurantById } from '../../src/data/restaurants';
 import { useOrdersStore } from '../../src/store/ordersStore';
 import {
   isInFlight,
   itemCountLabel,
   money,
   placedAtLabel,
+  statusPresentation,
 } from '../../src/lib/orderFormat';
 import type { OrderRecord } from '../../src/types';
 
@@ -60,7 +65,7 @@ export default function OrdersScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.titleBar}>
-        <DisplayText size={26} weight="bold" color={colors.navy}>
+        <DisplayText size={36} weight="black" accessibilityRole="header">
           Orders
         </DisplayText>
       </View>
@@ -74,23 +79,21 @@ export default function OrdersScreen() {
       >
         {orders.length === 0 ? (
           <View style={styles.empty}>
-            <Ionicons name="receipt-outline" size={48} color={colors.gray400} />
-            <Text style={styles.emptyTitle}>No orders yet</Text>
-            <Text style={styles.emptyBody}>
-              Once you place an order it'll show up here, with everything you ordered and
-              where it got to.
-            </Text>
-            <Pressable style={styles.browseBtn} onPress={() => router.push('/(tabs)')}>
-              <Text style={styles.browseBtnText}>Browse restaurants</Text>
-            </Pressable>
+            <EmptyState
+              icon="receipt-outline"
+              title="No orders yet"
+              body="When you place an order, you can follow it here and find the receipt later."
+              actionLabel="Browse restaurants"
+              onAction={() => router.push('/(tabs)')}
+            />
           </View>
         ) : (
           <>
             {active.length > 0 ? (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Active</Text>
+                <Text style={styles.sectionTitle}>On the way</Text>
                 {active.map((order) => (
-                  <OrderRow key={order.id} order={order} onPress={open} styles={styles} colors={colors} />
+                  <OrderRow key={order.id} order={order} onPress={open} styles={styles} colors={colors} live />
                 ))}
               </View>
             ) : null}
@@ -113,102 +116,111 @@ export default function OrdersScreen() {
 }
 
 /** One order in the list: who it was from, when, what it cost, and where it
- *  got to. Enough to recognise an order without opening it. */
+ *  got to. Enough to recognise an order without opening it. Live orders also
+ *  show a progress bar and their current status as the headline. */
 function OrderRow({
   order,
   onPress,
   styles,
   colors,
+  live = false,
 }: {
   order: OrderRecord;
   onPress: (order: OrderRecord) => void;
   styles: ReturnType<typeof makeStyles>;
   colors: ThemePalette;
+  live?: boolean;
 }) {
+  const restaurant = restaurantById(order.restaurantID);
   return (
-    <Pressable style={styles.card} onPress={() => onPress(order)}>
+    <PressableScale
+      style={styles.card}
+      onPress={() => onPress(order)}
+      accessibilityRole="button"
+      accessibilityLabel={`${order.restaurantName}, ${money(order.totalCents)}, ${statusPresentation(order).label}`}
+    >
       <View style={styles.cardTop}>
+        <RemoteImage
+          urlString={restaurant?.logoURL ?? null}
+          fallbackIcon={restaurant?.heroIcon ?? 'storefront-outline'}
+          style={styles.logo}
+          borderRadius={24}
+          iconSize={18}
+        />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.restaurant} numberOfLines={1}>
             {order.restaurantName}
           </Text>
           <Text style={styles.meta}>
-            {placedAtLabel(order.placedAt)} · {itemCountLabel(order)}
+            {placedAtLabel(order.placedAt)}, {itemCountLabel(order)}
           </Text>
         </View>
         <Text style={styles.total}>{money(order.totalCents)}</Text>
       </View>
 
-      {/* The first couple of items, so the row is recognisable at a glance. */}
-      <Text style={styles.items} numberOfLines={1}>
-        {order.items.map((item) => `${item.quantity}× ${item.name}`).join(', ')}
-      </Text>
+      {live ? (
+        <View style={styles.liveBlock}>
+          <Text style={styles.liveStatus}>{statusPresentation(order).label}</Text>
+          <OrderProgressBar status={order.deliveryStatus} />
+        </View>
+      ) : (
+        /* The first couple of items, so the row is recognisable at a glance. */
+        <Text style={styles.items} numberOfLines={1}>
+          {order.items.map((item) => `${item.quantity}× ${item.name}`).join(', ')}
+        </Text>
+      )}
 
       <View style={styles.cardBottom}>
-        <OrderStatusBadge order={order} />
+        {live ? (
+          <Text style={styles.items} numberOfLines={1}>
+            {order.items.map((item) => `${item.quantity}× ${item.name}`).join(', ')}
+          </Text>
+        ) : (
+          <OrderStatusBadge order={order} />
+        )}
         <View style={styles.cardBottomRight}>
           {order.orderNumber ? (
             <Text style={styles.orderNumber}>{order.orderNumber}</Text>
           ) : null}
-          <Ionicons name="chevron-forward" size={16} color={colors.gray300} />
+          <Ionicons name="chevron-forward" size={16} color={colors.gray400} />
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.offWhite },
-    titleBar: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
-    scroll: { padding: 16, paddingTop: 4, gap: 24, paddingBottom: 32 },
-    section: { gap: 12 },
-    sectionTitle: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: colors.textLight,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-      paddingHorizontal: 4,
-    },
+    titleBar: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm },
+    scroll: { padding: space.lg, paddingTop: space.xs, gap: space.xxl, paddingBottom: space.xxxl, flexGrow: 1 },
+    section: { gap: space.md },
+    sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.navy },
     card: {
       backgroundColor: colors.white,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      padding: 16,
-      gap: 10,
-      shadowColor: colors.navy,
-      shadowOpacity: 0.06,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 2,
+      borderRadius: radius.xl,
+      padding: space.lg,
+      gap: space.md,
+      ...elevation('card', colors.shadow),
     },
-    cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    cardTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    logo: { width: 48, height: 48 },
     restaurant: { fontSize: 16, fontWeight: '800', color: colors.navy },
-    meta: { fontSize: 12.5, color: colors.textLight },
+    meta: { fontSize: 13, color: colors.textLight },
     total: { fontSize: 16, fontWeight: '800', color: colors.navy },
-    items: { fontSize: 13, color: colors.textLight },
+    liveBlock: { gap: space.sm },
+    liveStatus: { fontSize: 15, fontWeight: '700', color: colors.orangeDark },
+    items: { flex: 1, fontSize: 13, color: colors.textLight },
     cardBottom: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: space.md,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.gray200,
-      paddingTop: 10,
+      paddingTop: space.md,
     },
     cardBottomRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    orderNumber: { fontSize: 12.5, color: colors.gray400, fontWeight: '600' },
-    empty: { alignItems: 'center', paddingTop: 72, paddingHorizontal: 24, gap: 10 },
-    emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.navy, marginTop: 6 },
-    emptyBody: { fontSize: 14, color: colors.textLight, textAlign: 'center', lineHeight: 20 },
-    browseBtn: {
-      marginTop: 10,
-      paddingHorizontal: 20,
-      paddingVertical: 12,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.orange,
-    },
-    browseBtnText: { fontSize: 14, fontWeight: '700', color: colors.orange },
+    orderNumber: { fontSize: 13, color: colors.textLight, fontWeight: '600' },
+    empty: { flex: 1, justifyContent: 'center', paddingBottom: 80 },
   });
