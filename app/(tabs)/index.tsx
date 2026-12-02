@@ -1,46 +1,66 @@
 import { useMemo, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius } from '../../src/theme/theme';
+import { radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
-import { RemoteImage } from '../../src/components/RemoteImage';
-import { restaurants } from '../../src/data/restaurants';
-import type { Restaurant } from '../../src/types';
 import { useAuthStore } from '../../src/store/authStore';
 import { useAddressStore, addressDisplayName } from '../../src/store/addressStore';
 import { useOrderTracking } from '../../src/store/useOrderTracking';
 import { OrderTrackingStack } from '../../src/components/OrderTrackingStack';
+import { Avatar } from '../../src/components/ui/Avatar';
+import { Chip } from '../../src/components/ui/Chip';
+import { EmptyState } from '../../src/components/ui/EmptyState';
+import { SectionHeader } from '../../src/components/ui/SectionHeader';
+import { PressableScale } from '../../src/components/ui/PressableScale';
+import { CategoryRail } from '../../src/components/home/CategoryRail';
+import { DishCard } from '../../src/components/home/DishCard';
+import { RestaurantCard } from '../../src/components/home/RestaurantCard';
+import {
+  categoryTiles,
+  quickPicks,
+  searchDishes,
+  searchRestaurants,
+  sortRestaurants,
+  type SortKey,
+} from '../../src/components/home/discovery';
 // Goer chatbot disabled for now.
 // import { GoerFab } from '../../src/components/goer/GoerFab';
+
+const SORTS: { key: SortKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'recommended', label: 'Recommended', icon: 'sparkles-outline' },
+  { key: 'fastest', label: 'Fastest', icon: 'flash-outline' },
+  { key: 'nearest', label: 'Nearest', icon: 'navigate-outline' },
+  { key: 'rating', label: 'Top rated', icon: 'star-outline' },
+];
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [searchText, setSearchText] = useState('');
-  const firstName = useAuthStore((s) => s.currentUser?.firstName ?? '');
+  const [category, setCategory] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortKey>('recommended');
+  const user = useAuthStore((s) => s.currentUser);
   const defaultAddress = useAddressStore((s) => s.defaultAddress);
   const { orders: activeOrders, dismiss } = useOrderTracking();
 
-  const results = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
-    if (!query) return restaurants;
-    return restaurants.filter(
-      (r) => r.name.toLowerCase().includes(query) || r.cuisine.toLowerCase().includes(query),
-    );
-  }, [searchText]);
+  const tiles = useMemo(() => categoryTiles(), []);
+  const picks = useMemo(() => quickPicks(), []);
 
-  const greeting = firstName ? `Hungry, ${firstName}?` : 'What are you craving?';
+  // A typed search wins over a selected category; either one switches Home into results mode.
+  const query = searchText.trim() || category || '';
+  const searching = query.length > 0;
+  const restaurantResults = useMemo(
+    () => sortRestaurants(searchRestaurants(query), sort),
+    [query, sort],
+  );
+  const dishResults = useMemo(() => searchDishes(query), [query]);
+
+  const openRestaurant = (id: string) => router.push(`/restaurant/${id}`);
+  const greeting = user?.firstName ? `Hungry, ${user.firstName}?` : 'What are you craving?';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -49,213 +69,227 @@ export default function HomeScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <Pressable onPress={() => router.push('/address')}>
-              <Text style={styles.deliverTo}>DELIVER TO</Text>
-              <View style={styles.locationRow}>
-                <Ionicons name="location" size={16} color={colors.navy} />
-                <Text style={styles.locationText} numberOfLines={1}>
-                  {defaultAddress ? addressDisplayName(defaultAddress) : 'Set your location'}
+        {/* Address + account */}
+        <View style={styles.topRow}>
+          <PressableScale
+            onPress={() => router.push('/address')}
+            accessibilityRole="button"
+            accessibilityLabel={
+              defaultAddress
+                ? `Delivering to ${addressDisplayName(defaultAddress)}. Change address`
+                : 'Set your delivery address'
+            }
+            style={styles.addressBtn}
+          >
+            <View style={[styles.pinBadge, { backgroundColor: colors.orangeTint }]}>
+              <Ionicons name="location" size={16} color={colors.orange} />
+            </View>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.addressHint}>
+                {defaultAddress ? 'Delivering to' : 'Where should we deliver?'}
+              </Text>
+              <View style={styles.addressRow}>
+                <Text style={styles.addressText} numberOfLines={1}>
+                  {defaultAddress ? addressDisplayName(defaultAddress) : 'Add an address'}
                 </Text>
-                <Ionicons name="chevron-down" size={14} color={colors.navy} />
+                <Ionicons name="chevron-down" size={15} color={colors.navy} />
               </View>
+            </View>
+          </PressableScale>
+          <Pressable
+            onPress={() => router.push('/(tabs)/settings')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Account"
+          >
+            <Avatar firstName={user?.firstName} lastName={user?.lastName} size={42} />
+          </Pressable>
+        </View>
+
+        <DisplayText size={40} weight="black" style={styles.greeting}>
+          {greeting}
+        </DisplayText>
+
+        {/* Search */}
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={19} color={colors.navy} />
+          <TextInput
+            placeholder="Search dishes or restaurants"
+            placeholderTextColor={colors.textLight}
+            value={searchText}
+            onChangeText={(t) => {
+              setSearchText(t);
+              if (t) setCategory(null);
+            }}
+            style={styles.searchInput}
+            returnKeyType="search"
+            autoCorrect={false}
+            accessibilityLabel="Search dishes or restaurants"
+          />
+          {searchText ? (
+            <Pressable
+              onPress={() => setSearchText('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <Ionicons name="close-circle" size={19} color={colors.gray400} />
             </Pressable>
-            <Pressable onPress={() => router.push('/(tabs)/settings')} hitSlop={8}>
-              <Ionicons name="person-circle" size={34} color={colors.orange} />
-            </Pressable>
-          </View>
-          <DisplayText size={30} weight="bold" color={colors.navy} style={{ marginTop: 16 }}>
-            {greeting}
-          </DisplayText>
+          ) : null}
+        </View>
+
+        {/* Categories */}
+        <View style={{ marginTop: space.xl }}>
+          <CategoryRail
+            tiles={tiles}
+            active={category}
+            onSelect={(label) => {
+              setCategory(label);
+              setSearchText('');
+            }}
+          />
         </View>
 
         {/* Live tracking for every in-flight order — each with its own driver chat. */}
         <OrderTrackingStack orders={activeOrders} onDismiss={dismiss} />
 
-        {/* Search */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={18} color={colors.textLight} />
-          <TextInput
-            placeholder="Search restaurants or cuisines…"
-            placeholderTextColor={colors.gray400}
-            value={searchText}
-            onChangeText={setSearchText}
-            style={styles.searchInput}
-            returnKeyType="search"
-            autoCorrect={false}
-          />
-          {searchText ? (
-            <Pressable onPress={() => setSearchText('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={colors.gray300} />
-            </Pressable>
-          ) : null}
-        </View>
-
-        {/* Restaurants */}
-        <DisplayText size={22} weight="bold" color={colors.navy} style={styles.sectionTitle}>
-          Available Partners
-        </DisplayText>
-
-        {results.length === 0 ? (
-          <View style={styles.noResults}>
-            <Ionicons name="search" size={36} color={colors.gray300} />
-            <Text style={styles.noResultsText}>No matches for “{searchText}”</Text>
-          </View>
+        {searching ? (
+          <>
+            <SectionHeader
+              title={`Results for “${query}”`}
+              subtitle={`${dishResults.length} dish${dishResults.length === 1 ? '' : 'es'} and ${restaurantResults.length} restaurant${restaurantResults.length === 1 ? '' : 's'}`}
+              actionLabel="Clear"
+              onAction={() => {
+                setSearchText('');
+                setCategory(null);
+              }}
+              style={styles.section}
+            />
+            {dishResults.length === 0 && restaurantResults.length === 0 ? (
+              <View style={{ paddingTop: space.xxl }}>
+                <EmptyState
+                  icon="search"
+                  title="No matches"
+                  body={`Nothing on LocalGO matches “${query}”. Try a dish like pizza or kabab.`}
+                  actionLabel="Clear search"
+                  onAction={() => {
+                    setSearchText('');
+                    setCategory(null);
+                  }}
+                />
+              </View>
+            ) : null}
+            {dishResults.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.shelf}
+              >
+                {dishResults.map((pick) => (
+                  <DishCard
+                    key={pick.item.id}
+                    pick={pick}
+                    onPress={() => openRestaurant(pick.restaurant.id)}
+                  />
+                ))}
+              </ScrollView>
+            ) : null}
+          </>
         ) : (
-          <View style={styles.cardList}>
-            {results.map((restaurant) => (
-              <RestaurantCard
-                key={restaurant.id}
-                restaurant={restaurant}
-                onPress={() => router.push(`/restaurant/${restaurant.id}`)}
-                styles={styles}
-                colors={colors}
-              />
-            ))}
-          </View>
+          <>
+            <SectionHeader
+              title="Quick picks"
+              subtitle="A taste of every menu"
+              style={styles.section}
+            />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.shelf}
+            >
+              {picks.map((pick) => (
+                <DishCard
+                  key={pick.item.id}
+                  pick={pick}
+                  onPress={() => openRestaurant(pick.restaurant.id)}
+                />
+              ))}
+            </ScrollView>
+          </>
         )}
+
+        {restaurantResults.length > 0 ? (
+          <>
+            <SectionHeader
+              title={searching ? 'Restaurants' : 'All restaurants'}
+              style={styles.section}
+            />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
+            >
+              {SORTS.map((s) => (
+                <Chip
+                  key={s.key}
+                  label={s.label}
+                  icon={s.icon}
+                  active={sort === s.key}
+                  onPress={() => setSort(s.key)}
+                />
+              ))}
+            </ScrollView>
+            <View style={styles.cardList}>
+              {restaurantResults.map((r) => (
+                <RestaurantCard key={r.id} restaurant={r} onPress={() => openRestaurant(r.id)} />
+              ))}
+            </View>
+          </>
+        ) : null}
       </ScrollView>
       {/* <GoerFab /> */}
     </SafeAreaView>
   );
 }
 
-function RestaurantCard({
-  restaurant,
-  onPress,
-  styles,
-  colors,
-}: {
-  restaurant: Restaurant;
-  onPress: () => void;
-  styles: ReturnType<typeof makeStyles>;
-  colors: ThemePalette;
-}) {
-  return (
-    <Pressable style={styles.card} onPress={onPress}>
-      <View>
-        <RemoteImage
-          urlString={restaurant.heroImageURL}
-          fallbackIcon={restaurant.heroIcon}
-          style={styles.cardHero}
-          iconSize={44}
-          priority="high"
-        />
-        <RemoteImage
-          urlString={restaurant.logoURL}
-          fallbackIcon={restaurant.heroIcon}
-          style={styles.cardLogo}
-          iconSize={18}
-          borderRadius={23}
-        />
-      </View>
-      <View style={styles.cardBody}>
-        <View style={styles.cardTitleRow}>
-          <Text style={styles.cardName}>{restaurant.name}</Text>
-          <View style={styles.ratingRow}>
-            <Ionicons name="star" size={12} color={colors.star} />
-            <Text style={styles.ratingText}>{restaurant.rating}</Text>
-          </View>
-        </View>
-        <Text style={styles.cardCuisine}>{restaurant.cuisine}</Text>
-        <View style={styles.metaRow}>
-          <Meta icon="time-outline" text={restaurant.deliveryTime} styles={styles} colors={colors} />
-          <Meta icon="location-outline" text={restaurant.distance} styles={styles} colors={colors} />
-          <Meta icon="bicycle-outline" text={restaurant.deliveryFee} styles={styles} colors={colors} />
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-function Meta({
-  icon,
-  text,
-  styles,
-  colors,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  text: string;
-  styles: ReturnType<typeof makeStyles>;
-  colors: ThemePalette;
-}) {
-  return (
-    <View style={styles.meta}>
-      <Ionicons name={icon} size={12} color={colors.textLight} />
-      <Text style={styles.metaText} numberOfLines={1}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.offWhite },
-    scroll: { paddingBottom: 32 },
-    header: { paddingHorizontal: 16, paddingTop: 8 },
-    headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    deliverTo: {
-      color: colors.orange,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 0.5,
-      marginBottom: 2,
+    scroll: { paddingBottom: space.xxxl + space.lg },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      gap: space.md,
     },
-    locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    locationText: { color: colors.navy, fontSize: 17, fontWeight: '700', maxWidth: 220 },
+    addressBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
+    pinBadge: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addressHint: { fontSize: 12, color: colors.textLight, fontWeight: '500' },
+    addressRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    addressText: { color: colors.navy, fontSize: 16, fontWeight: '800', maxWidth: 230 },
+    greeting: { paddingHorizontal: space.lg, marginTop: space.xl },
     searchBar: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      backgroundColor: colors.white,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      marginHorizontal: 16,
-      marginTop: 24,
-      shadowColor: '#000',
-      shadowOpacity: 0.05,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 3 },
-      elevation: 2,
+      backgroundColor: colors.gray100,
+      borderRadius: radius.pill,
+      paddingHorizontal: space.lg,
+      height: 50,
+      marginHorizontal: space.lg,
+      marginTop: space.lg,
     },
-    searchInput: { flex: 1, fontSize: 14, color: colors.navy },
-    sectionTitle: { marginHorizontal: 16, marginTop: 24, marginBottom: 14 },
-    noResults: { alignItems: 'center', paddingTop: 32, gap: 8 },
-    noResultsText: { color: colors.textLight, fontSize: 14 },
-    cardList: { paddingHorizontal: 16, gap: 16 },
-    card: {
-      backgroundColor: colors.white,
-      borderRadius: radius.lg,
-      overflow: 'hidden',
-      shadowColor: '#000',
-      shadowOpacity: 0.07,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 3,
-    },
-    cardHero: { height: 150, width: '100%' },
-    cardLogo: {
-      position: 'absolute',
-      left: 12,
-      bottom: 12,
-      width: 46,
-      height: 46,
-      borderWidth: 2,
-      borderColor: colors.white,
-    },
-    cardBody: { padding: 12, gap: 6 },
-    cardTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    cardName: { fontSize: 17, fontWeight: '700', color: colors.navy },
-    ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-    ratingText: { fontSize: 13, fontWeight: '700', color: colors.navy },
-    cardCuisine: { fontSize: 14, color: colors.textLight },
-    metaRow: { flexDirection: 'row', gap: 12 },
-    meta: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
-    metaText: { fontSize: 12, color: colors.textLight },
+    searchInput: { flex: 1, fontSize: 15, color: colors.navy, height: '100%' },
+    section: { marginTop: space.xxxl, marginBottom: space.md },
+    shelf: { paddingHorizontal: space.lg, gap: space.md },
+    chips: { paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.lg },
+    cardList: { paddingHorizontal: space.lg, gap: space.xxl + space.xs },
   });
