@@ -13,7 +13,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { accentGradient, radius } from '../src/theme/theme';
+import { accentGradient, radius, space } from '../src/theme/theme';
+import { EmptyState } from '../src/components/ui/EmptyState';
+import { IconButton } from '../src/components/ui/IconButton';
 import { useTheme, type ThemePalette } from '../src/theme/ThemeContext';
 import { DisplayText } from '../src/components/DisplayText';
 import { ChatMessageBubble } from '../src/components/chat/ChatMessageBubble';
@@ -61,15 +63,18 @@ export default function ChatScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Close chat">
-          <Ionicons name="close" size={26} color={colors.navy} />
-        </Pressable>
+        <IconButton
+          icon="close"
+          variant="plain"
+          accessibilityLabel="Close chat"
+          onPress={() => router.back()}
+        />
         <View style={{ flex: 1, alignItems: 'center' }}>
-          <DisplayText size={20} weight="bold" color={colors.navy}>
-            Chat with your driver
+          <DisplayText size={22} weight="bold" accessibilityRole="header">
+            Your driver
           </DisplayText>
         </View>
-        <View style={{ width: 26 }} />
+        <View style={{ width: 40 }} />
       </View>
 
       <KeyboardAvoidingView
@@ -78,10 +83,11 @@ export default function ChatScreen() {
       >
         {!loading && messages.length === 0 ? (
           <View style={styles.empty}>
-            <Ionicons name="chatbubbles-outline" size={40} color={colors.gray400} />
-            <Text style={styles.emptyText}>
-              Say hi! Your driver will see your message right away.
-            </Text>
+            <EmptyState
+              icon="chatbubbles-outline"
+              title="Message your driver"
+              body="Share a gate code or where to meet. Your driver sees messages right away."
+            />
           </View>
         ) : (
           <FlatList
@@ -121,7 +127,7 @@ export default function ChatScreen() {
               end={{ x: 1, y: 1 }}
               style={[styles.sendButton, (sending || input.trim().length === 0) && { opacity: 0.4 }]}
             >
-              <Ionicons name="arrow-up" size={20} color="#FFFFFF" />
+              <Ionicons name="arrow-up" size={20} color={colors.onAccent} />
             </LinearGradient>
           </Pressable>
         </View>
@@ -136,14 +142,13 @@ const makeStyles = (colors: ThemePalette) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: 1,
+      paddingHorizontal: space.sm,
+      paddingVertical: space.sm,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.gray200,
       backgroundColor: colors.white,
     },
-    empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 40 },
-    emptyText: { fontSize: 14, color: colors.textLight, textAlign: 'center' },
+    empty: { flex: 1, justifyContent: 'center' },
     transcript: { paddingHorizontal: 14, paddingVertical: 12 },
     composer: {
       flexDirection: 'row',
@@ -152,13 +157,13 @@ const makeStyles = (colors: ThemePalette) =>
       paddingHorizontal: 14,
       paddingVertical: 10,
       backgroundColor: colors.white,
-      borderTopWidth: 1,
+      borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.gray200,
     },
     input: {
       flex: 1,
       height: 44,
-      borderRadius: radius.xl,
+      borderRadius: radius.pill,
       backgroundColor: colors.gray100,
       paddingHorizontal: 16,
       fontSize: 15,
