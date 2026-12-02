@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -6,19 +6,23 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius } from '../../src/theme/theme';
+import { radius, space } from '../../src/theme/theme';
+import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
 import { GradientButton } from '../../src/components/GradientButton';
+import { IconButton } from '../../src/components/ui/IconButton';
+import { TextField } from '../../src/components/ui/TextField';
 import { useAuthStore } from '../../src/store/authStore';
 
 export default function SignUpScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -34,9 +38,7 @@ export default function SignUpScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={26} color={colors.orange} />
-        </Pressable>
+        <IconButton icon="chevron-back" accessibilityLabel="Back" onPress={() => router.back()} />
       </View>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -48,58 +50,62 @@ export default function SignUpScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <DisplayText size={34} weight="heavy">
-              Create Account
+            <DisplayText size={44} weight="heavy" accessibilityRole="header">
+              Create your account
             </DisplayText>
-            <Text style={styles.subtitle}>Start ordering in minutes.</Text>
+            <Text style={styles.subtitle}>Order from local restaurants in a few taps.</Text>
           </View>
 
           <View style={styles.fields}>
             <View style={styles.nameRow}>
-              <TextInput
-                placeholder="First Name"
-                placeholderTextColor={colors.gray400}
-                value={firstName}
-                onChangeText={onChange(setFirstName)}
-                autoComplete="name-given"
-                style={[styles.input, { flex: 1 }]}
-              />
-              <TextInput
-                placeholder="Last Name"
-                placeholderTextColor={colors.gray400}
-                value={lastName}
-                onChangeText={onChange(setLastName)}
-                autoComplete="name-family"
-                style={[styles.input, { flex: 1 }]}
-              />
+              <View style={{ flex: 1 }}>
+                <TextField
+                  placeholder="First Name"
+                  value={firstName}
+                  onChangeText={onChange(setFirstName)}
+                  autoComplete="name-given"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <TextField
+                  placeholder="Last Name"
+                  value={lastName}
+                  onChangeText={onChange(setLastName)}
+                  autoComplete="name-family"
+                />
+              </View>
             </View>
-            <TextInput
+            <TextField
+              icon="mail-outline"
               placeholder="Email"
-              placeholderTextColor={colors.gray400}
               value={email}
               onChangeText={onChange(setEmail)}
               keyboardType="email-address"
               autoCapitalize="none"
               autoComplete="email"
-              style={styles.input}
             />
-            <TextInput
+            <TextField
+              icon="lock-closed-outline"
               placeholder="Password"
-              placeholderTextColor={colors.gray400}
+              password
               value={password}
               onChangeText={onChange(setPassword)}
-              secureTextEntry
-              style={styles.input}
+              autoComplete="new-password"
             />
-            <TextInput
+            <TextField
+              icon="lock-closed-outline"
               placeholder="Confirm Password"
-              placeholderTextColor={colors.gray400}
+              password
               value={confirmPassword}
               onChangeText={onChange(setConfirmPassword)}
-              secureTextEntry
-              style={styles.input}
+              autoComplete="new-password"
             />
-            {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
+            {errorMessage ? (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            ) : null}
           </View>
 
           <GradientButton
@@ -114,7 +120,7 @@ export default function SignUpScreen() {
 
           <View style={{ flex: 1 }} />
 
-          <Pressable style={styles.signinLink} onPress={() => router.back()}>
+          <Pressable style={styles.signinLink} onPress={() => router.back()} accessibilityRole="link">
             <Text style={styles.mutedText}>Already have an account? </Text>
             <Text style={styles.accentText}>Sign In</Text>
           </Pressable>
@@ -124,29 +130,32 @@ export default function SignUpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.white },
-  topBar: { paddingHorizontal: 16, paddingTop: 4 },
-  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingBottom: 32 },
-  header: { paddingTop: 8, paddingBottom: 32 },
-  subtitle: { color: colors.textLight, fontSize: 14, marginTop: 4 },
-  fields: { gap: 14 },
-  nameRow: { flexDirection: 'row', gap: 14 },
-  input: {
-    backgroundColor: colors.gray100,
-    borderRadius: radius.md,
-    padding: 16,
-    fontSize: 16,
-    color: colors.navy,
-  },
-  error: { color: colors.danger, fontSize: 13 },
-  cta: { marginTop: 20 },
-  signinLink: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 24,
-  },
-  mutedText: { color: colors.textLight, fontSize: 14 },
-  accentText: { color: colors.orange, fontSize: 14, fontWeight: '600' },
-});
+const makeStyles = (colors: ThemePalette) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.offWhite },
+    topBar: { paddingHorizontal: space.lg, paddingTop: space.xs },
+    scroll: { flexGrow: 1, paddingHorizontal: space.xxl, paddingBottom: space.xxl },
+    header: { paddingTop: space.xl, paddingBottom: space.xxl },
+    subtitle: { color: colors.textLight, fontSize: 16, marginTop: space.sm },
+    fields: { gap: space.md },
+    nameRow: { flexDirection: 'row', gap: space.md },
+    errorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      paddingVertical: 10,
+      backgroundColor: colors.dangerTint,
+    },
+    errorText: { flex: 1, color: colors.danger, fontSize: 14, fontWeight: '600' },
+    cta: { marginTop: space.xl },
+    signinLink: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingTop: space.xxl,
+    },
+    mutedText: { color: colors.textLight, fontSize: 15 },
+    accentText: { color: colors.orange, fontSize: 15, fontWeight: '700' },
+  });
