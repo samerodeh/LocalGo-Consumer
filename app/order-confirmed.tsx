@@ -20,6 +20,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { elevation, radius } from '../src/theme/theme';
 import { useTheme, type ThemePalette } from '../src/theme/ThemeContext';
 import { DisplayText } from '../src/components/DisplayText';
 import { GradientButton } from '../src/components/GradientButton';
@@ -84,13 +85,13 @@ export default function OrderConfirmedScreen() {
           <PulseRing delay={700} color={colors.orangeLight} />
           <PulseRing delay={1400} color={colors.orange} />
           <Animated.View style={[styles.badge, badgeStyle]}>
-            <Ionicons name="checkmark-sharp" size={64} color={colors.white} />
+            <Ionicons name="checkmark-sharp" size={64} color={colors.onAccent} />
           </Animated.View>
         </View>
 
         <Reveal delay={360}>
           <DisplayText size={40} weight="black" color={colors.navy} style={styles.title}>
-            Order Confirmed!
+            Order confirmed
           </DisplayText>
         </Reveal>
 
@@ -145,9 +146,17 @@ export default function OrderConfirmedScreen() {
       </ScrollView>
 
       <Reveal delay={1040} style={styles.footer}>
-        <GradientButton title="Back to Home" onPress={() => router.replace('/(tabs)')} />
-        <Pressable style={styles.secondary} onPress={() => router.replace('/(tabs)/orders')}>
-          <Text style={styles.secondaryText}>View your orders</Text>
+        <GradientButton
+          title="Track your order"
+          icon="bicycle"
+          onPress={() => router.replace('/(tabs)/orders')}
+        />
+        <Pressable
+          style={styles.secondary}
+          onPress={() => router.replace('/(tabs)')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.secondaryText}>Back to Home</Text>
         </Pressable>
       </Reveal>
     </SafeAreaView>
@@ -260,14 +269,13 @@ const makeStyles = (colors: ThemePalette) =>
       gap: 12,
       alignSelf: 'stretch',
       backgroundColor: colors.white,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      paddingVertical: 14,
+      borderRadius: radius.xl,
+      paddingVertical: 16,
       paddingHorizontal: 18,
       marginTop: 4,
+      ...elevation('card', colors.shadow),
     },
-    etaLabel: { fontSize: 12, color: colors.gray400, fontWeight: '600' },
+    etaLabel: { fontSize: 13, color: colors.textLight, fontWeight: '600' },
     etaValue: { fontSize: 17, color: colors.navy, fontWeight: '800' },
     etaRight: { alignItems: 'flex-end' },
     dots: { flexDirection: 'row', gap: 8, marginTop: 6 },
@@ -275,5 +283,5 @@ const makeStyles = (colors: ThemePalette) =>
     thanks: { fontSize: 14, color: colors.textLight, marginTop: 8 },
     footer: { paddingHorizontal: 24, paddingBottom: 12, gap: 8 },
     secondary: { alignItems: 'center', paddingVertical: 12 },
-    secondaryText: { fontSize: 15, color: colors.orange, fontWeight: '700' },
+    secondaryText: { fontSize: 15, color: colors.navy, fontWeight: '700' },
   });
