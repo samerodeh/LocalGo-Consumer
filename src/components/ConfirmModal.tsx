@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius } from '../theme/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { elevation, radius, space } from '../theme/theme';
+import { DisplayText } from './DisplayText';
 import { useTheme, type ThemePalette } from '../theme/ThemeContext';
 
 interface Props {
@@ -32,23 +34,40 @@ export function ConfirmModal({
   onCancel,
 }: Props) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel}>
-        {/* Stop taps inside the card from dismissing. */}
-        <Pressable style={styles.card} onPress={() => {}}>
-          <Text style={styles.title}>{title}</Text>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
+      <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel={cancelLabel}>
+        {/* Stop taps inside the sheet from dismissing. */}
+        <Pressable
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, space.lg) + space.sm }]}
+          onPress={() => {}}
+          accessibilityViewIsModal
+        >
+          <View style={styles.handle} />
+          <DisplayText size={30} weight="bold" accessibilityRole="header">
+            {title}
+          </DisplayText>
           {message ? <Text style={styles.message}>{message}</Text> : null}
           <View style={styles.actions}>
-            <Pressable style={[styles.button, styles.cancel]} onPress={onCancel}>
-              <Text style={styles.cancelText}>{cancelLabel}</Text>
-            </Pressable>
             <Pressable
-              style={[styles.button, destructive ? styles.destructive : styles.confirm]}
+              style={({ pressed }) => [
+                styles.button,
+                destructive ? styles.destructive : styles.confirm,
+                pressed && styles.pressed,
+              ]}
               onPress={onConfirm}
+              accessibilityRole="button"
             >
               <Text style={styles.confirmText}>{confirmLabel}</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.button, styles.cancel, pressed && styles.pressed]}
+              onPress={onCancel}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelText}>{cancelLabel}</Text>
             </Pressable>
           </View>
         </Pressable>
@@ -61,26 +80,36 @@ const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     backdrop: {
       flex: 1,
-      backgroundColor: 'rgba(2,6,23,0.55)',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 32,
+      backgroundColor: colors.scrim,
+      justifyContent: 'flex-end',
     },
-    card: {
+    sheet: {
       width: '100%',
-      maxWidth: 360,
+      maxWidth: 560,
+      alignSelf: 'center',
       backgroundColor: colors.white,
-      borderRadius: radius.lg,
-      padding: 22,
-      gap: 8,
+      borderTopLeftRadius: radius.xxl,
+      borderTopRightRadius: radius.xxl,
+      paddingHorizontal: space.xxl,
+      paddingTop: space.md,
+      gap: space.sm,
+      ...elevation('float', colors.shadow),
     },
-    title: { fontSize: 17, fontWeight: '700', color: colors.navy },
-    message: { fontSize: 14, color: colors.textLight, lineHeight: 20 },
-    actions: { flexDirection: 'row', gap: 12, marginTop: 16 },
-    button: { flex: 1, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+    handle: {
+      alignSelf: 'center',
+      width: 40,
+      height: 5,
+      borderRadius: 3,
+      backgroundColor: colors.gray300,
+      marginBottom: space.md,
+    },
+    message: { fontSize: 15, color: colors.textLight, lineHeight: 22 },
+    actions: { gap: space.sm, marginTop: space.lg },
+    button: { height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+    pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
     cancel: { backgroundColor: colors.gray100 },
-    cancelText: { fontSize: 15, fontWeight: '600', color: colors.navy },
+    cancelText: { fontSize: 16, fontWeight: '700', color: colors.navy },
     confirm: { backgroundColor: colors.orange },
     destructive: { backgroundColor: colors.danger },
-    confirmText: { fontSize: 15, fontWeight: '600', color: colors.white },
+    confirmText: { fontSize: 16, fontWeight: '700', color: colors.onAccent },
   });
