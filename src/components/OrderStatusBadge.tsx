@@ -12,11 +12,10 @@ export function OrderStatusBadge({ order }: { order: OrderRecord }) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { label, tone, icon } = statusPresentation(order);
 
-  // Tinted backgrounds are computed from the accent rather than stored as
-  // tokens, so the badge works unchanged under both themes.
+  // Tints are theme tokens, so the badge works unchanged under both themes.
   const palette: Record<typeof tone, { fg: string; bg: string }> = {
-    orange: { fg: colors.orange, bg: 'rgba(249,115,22,0.14)' },
-    green: { fg: '#15803D', bg: 'rgba(34,197,94,0.16)' },
+    orange: { fg: colors.orangeDark, bg: colors.orangeTint },
+    green: { fg: colors.success, bg: colors.successTint },
     navy: { fg: colors.navy, bg: colors.gray100 },
     muted: { fg: colors.textLight, bg: colors.gray100 },
   };
