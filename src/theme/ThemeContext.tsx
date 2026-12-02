@@ -31,6 +31,15 @@ const darkColors: ThemePalette = {
   textLight: '#94A3B8',
   danger: '#F87171',
   star: '#FACC15',
+
+  orangeTint: '#3A2213',
+  success: '#4ADE80',
+  successTint: '#12301F',
+  dangerTint: '#3B1717',
+  shadow: '#000000',
+  scrim: 'rgba(2,6,23,0.70)',
+  glass: 'rgba(17,28,46,0.88)',
+  onAccent: '#FFFFFF',
 };
 
 const STORAGE_KEY = 'localgo.theme';
