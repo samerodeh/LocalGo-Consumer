@@ -258,21 +258,27 @@ export default function CartScreen() {
         <Text style={styles.cardTitle}>Tip your driver</Text>
         <View style={styles.card}>
           <Text style={styles.tipSub}>100% of your tip goes to the driver.</Text>
-          <View style={styles.tipRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.tipScroller}
+            contentContainerStyle={styles.tipRow}
+          >
             {TIP_PRESETS.map((pct) => (
               <Chip
                 key={pct}
                 label={pct === 0 ? 'None' : `${pct}%`}
                 sublabel={pct !== 0 ? `$${round2((subtotal * pct) / 100).toFixed(2)}` : undefined}
                 active={tipPercent === pct}
+                tall
                 onPress={() => {
                   setTipPercent(pct);
                   setCustomTip('');
                 }}
               />
             ))}
-            <Chip label="Custom" active={tipPercent === null} onPress={() => setTipPercent(null)} />
-          </View>
+            <Chip label="Custom" tall active={tipPercent === null} onPress={() => setTipPercent(null)} />
+          </ScrollView>
           {tipPercent === null ? (
             <View style={styles.customTipRow}>
               <Text style={styles.customTipDollar}>$</Text>
@@ -395,7 +401,8 @@ const makeStyles = (colors: ThemePalette) =>
     addressTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
     addressSub: { fontSize: 13, color: colors.textLight, marginTop: 2 },
     tipSub: { fontSize: 13, color: colors.textLight },
-    tipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+    tipScroller: { marginHorizontal: -space.lg, marginTop: space.md },
+    tipRow: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg },
     customTipRow: {
       flexDirection: 'row',
       alignItems: 'center',
