@@ -1,15 +1,18 @@
 import { useEffect, useMemo } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius } from '../../src/theme/theme';
+import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
 import { OrderReceipt } from '../../src/components/OrderReceipt';
-import { OrderStatusBadge } from '../../src/components/OrderStatusBadge';
+import { GradientButton } from '../../src/components/GradientButton';
+import { EmptyState } from '../../src/components/ui/EmptyState';
+import { IconButton } from '../../src/components/ui/IconButton';
+import { OrderProgressBar } from '../../src/components/ui/OrderProgressBar';
 import { useOrdersStore } from '../../src/store/ordersStore';
-import { isInFlight, placedAtLabel } from '../../src/lib/orderFormat';
+import { isInFlight, placedAtLabel, statusPresentation } from '../../src/lib/orderFormat';
 import type { DeliveryStatus, OrderRecord } from '../../src/types';
 
 /** The delivery's milestones, in order — the same four the customer gets a
@@ -84,10 +87,13 @@ export default function OrderDetailScreen() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <Header onBack={() => router.back()} title="Order" styles={styles} colors={colors} />
         <View style={styles.missing}>
-          <Ionicons name="help-circle-outline" size={44} color={colors.gray400} />
-          <Text style={styles.missingText}>
-            We couldn't find that order on this device.
-          </Text>
+          <EmptyState
+            icon="help-circle-outline"
+            title="Order not found"
+            body="This order isn't saved on this device. Orders placed on another phone won't appear here."
+            actionLabel="Back to orders"
+            onAction={() => router.back()}
+          />
         </View>
       </SafeAreaView>
     );
@@ -104,8 +110,17 @@ export default function OrderDetailScreen() {
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.headline}>
-          <OrderStatusBadge order={order} />
-          <Text style={styles.placedAt}>Placed {placedAtLabel(order.placedAt)}</Text>
+          <DisplayText size={34} weight="black" accessibilityRole="header">
+            {statusPresentation(order).label}
+          </DisplayText>
+          <Text style={styles.placedAt}>
+            {order.restaurantName}, placed {placedAtLabel(order.placedAt)}
+          </Text>
+          {isInFlight(order) ? (
+            <View style={{ marginTop: space.sm }}>
+              <OrderProgressBar status={order.deliveryStatus} />
+            </View>
+          ) : null}
         </View>
 
         <DeliveryTimeline order={order} styles={styles} colors={colors} />
@@ -130,13 +145,11 @@ export default function OrderDetailScreen() {
         {/* Chat only exists once a driver has claimed the order — before that
             there's no one on the other end of the thread. */}
         {order.deliveryStatus && order.deliveryStatus !== 'available' && isInFlight(order) ? (
-          <Pressable
-            style={styles.chatButton}
+          <GradientButton
+            title="Chat with driver"
+            icon="chatbubble-ellipses"
             onPress={() => router.push({ pathname: '/chat', params: { orderId: order.id } })}
-          >
-            <Ionicons name="chatbubble-ellipses" size={16} color={colors.white} />
-            <Text style={styles.chatButtonText}>Chat with driver</Text>
-          </Pressable>
+          />
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -173,7 +186,7 @@ function DeliveryTimeline({
                 <Ionicons
                   name={step.icon}
                   size={14}
-                  color={done ? colors.white : colors.gray400}
+                  color={done ? colors.onAccent : colors.gray400}
                 />
               </View>
               {i < STEPS.length - 1 ? (
@@ -204,12 +217,10 @@ function Header({
 }) {
   return (
     <View style={styles.header}>
-      <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
-        <Ionicons name="chevron-back" size={26} color={colors.navy} />
-      </Pressable>
-      <DisplayText size={24} weight="bold" color={colors.navy}>
+      <IconButton icon="chevron-back" accessibilityLabel="Back" onPress={onBack} color={colors.navy} />
+      <Text style={styles.headerTitle} numberOfLines={1}>
         {title}
-      </DisplayText>
+      </Text>
       <View style={styles.backBtn} />
     </View>
   );
@@ -222,20 +233,20 @@ const makeStyles = (colors: ThemePalette) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 10,
-      paddingVertical: 8,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.sm,
     },
-    backBtn: { width: 34 },
-    scroll: { padding: 16, paddingTop: 4, gap: 14, paddingBottom: 40 },
-    headline: { gap: 8 },
-    placedAt: { fontSize: 13, color: colors.textLight },
+    headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '800', color: colors.navy },
+    backBtn: { width: 40 },
+    scroll: { padding: space.lg, paddingTop: space.sm, gap: space.lg, paddingBottom: 48 },
+    headline: { gap: 6, paddingBottom: space.sm },
+    placedAt: { fontSize: 14, color: colors.textLight },
     timelineCard: {
       backgroundColor: colors.white,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      padding: 16,
+      borderRadius: radius.xl,
+      padding: space.lg,
       gap: 4,
+      ...elevation('card', colors.shadow),
     },
     timelineTitle: { fontSize: 15, fontWeight: '800', color: colors.navy, marginBottom: 6 },
     timelineWaiting: { fontSize: 13, color: colors.textLight, marginBottom: 10, lineHeight: 19 },
@@ -260,26 +271,13 @@ const makeStyles = (colors: ThemePalette) =>
     stepDetail: { fontSize: 12.5, color: colors.textLight, lineHeight: 18 },
     photoCard: {
       backgroundColor: colors.white,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      padding: 16,
+      borderRadius: radius.xl,
+      padding: space.lg,
       gap: 10,
+      ...elevation('card', colors.shadow),
     },
     photoLabel: { fontSize: 15, fontWeight: '800', color: colors.navy },
     photo: { width: '100%', height: 200, borderRadius: radius.md, backgroundColor: colors.gray100 },
     photoHint: { fontSize: 12.5, color: colors.textLight, lineHeight: 18 },
-    chatButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      backgroundColor: colors.orange,
-      borderRadius: radius.md,
-      paddingVertical: 14,
-      marginTop: 2,
-    },
-    chatButtonText: { fontSize: 15, fontWeight: '700', color: colors.white },
-    missing: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
-    missingText: { fontSize: 14, color: colors.textLight, textAlign: 'center' },
+    missing: { flex: 1, justifyContent: 'center', paddingBottom: 80 },
   });
