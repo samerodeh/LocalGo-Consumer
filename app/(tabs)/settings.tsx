@@ -6,6 +6,9 @@ import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
+import { Avatar } from '../../src/components/ui/Avatar';
+import { PressableScale } from '../../src/components/ui/PressableScale';
+import { elevation, radius, space } from '../../src/theme/theme';
 import { ConfirmModal } from '../../src/components/ConfirmModal';
 import { useAuthStore } from '../../src/store/authStore';
 import { deleteAccount } from '../../src/lib/account';
@@ -39,38 +42,34 @@ export default function SettingsScreen() {
   };
 
   const fullName = user ? `${user.firstName} ${user.lastName}` : 'Guest';
-  const initials = user
-    ? `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase()
-    : '?';
   const version = Constants.expoConfig?.version ?? '1.0';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.titleBar}>
-        <DisplayText size={26} weight="bold" color={colors.navy}>
-          Settings
-        </DisplayText>
-      </View>
-
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 24 }}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Profile */}
-        <View style={styles.card}>
-          <View style={styles.profileRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.initials}>{initials}</Text>
-            </View>
-            <View>
-              <Text style={styles.profileName}>{fullName}</Text>
-              <Text style={styles.profileEmail}>{user?.email ?? ''}</Text>
-            </View>
+        <View style={styles.profile}>
+          <View style={{ flex: 1 }}>
+            <DisplayText size={36} weight="black" accessibilityRole="header" numberOfLines={2}>
+              {fullName}
+            </DisplayText>
+            <Text style={styles.profileEmail}>{user?.email ?? ''}</Text>
           </View>
+          <Avatar firstName={user?.firstName} lastName={user?.lastName} size={64} />
+        </View>
+
+        {/* Shortcuts, Uber-style */}
+        <View style={styles.tiles}>
+          <Tile icon="receipt" label="Orders" onPress={() => router.push('/(tabs)/orders')} styles={styles} colors={colors} />
+          <Tile icon="card" label="Payment" onPress={() => router.push('/payment')} styles={styles} colors={colors} />
+          <Tile icon="location" label="Addresses" onPress={() => router.push('/address')} styles={styles} colors={colors} />
         </View>
 
         {/* Account */}
         <Section title="Account" styles={styles}>
           <SettingsRow
             icon="receipt-outline"
-            label="Your Orders"
+            label="Your orders"
             onPress={() => router.push('/(tabs)/orders')}
             styles={styles}
             colors={colors}
@@ -78,26 +77,29 @@ export default function SettingsScreen() {
           <SettingsRow icon="notifications-outline" label="Notifications" styles={styles} colors={colors} />
           <SettingsRow
             icon="card-outline"
-            label="Payment Methods"
+            label="Payment methods"
             onPress={() => router.push('/payment')}
             styles={styles}
             colors={colors}
           />
           <SettingsRow
             icon="location-outline"
-            label="Delivery Addresses"
+            label="Delivery addresses"
             onPress={() => router.push('/address')}
             styles={styles}
             colors={colors}
+            last
           />
         </Section>
 
         {/* Preferences */}
         <Section title="Preferences" styles={styles}>
-          <View style={styles.settingsRow}>
+          <View style={[styles.settingsRow, styles.lastRow]}>
             <View style={styles.rowLeft}>
-              <Ionicons name={isDark ? 'moon' : 'moon-outline'} size={20} color={colors.navy} />
-              <Text style={styles.rowLabel}>Dark Mode</Text>
+              <View style={styles.rowIcon}>
+                <Ionicons name={isDark ? 'moon' : 'moon-outline'} size={18} color={colors.navy} />
+              </View>
+              <Text style={styles.rowLabel}>Dark mode</Text>
             </View>
             <Switch
               value={isDark}
@@ -110,15 +112,25 @@ export default function SettingsScreen() {
 
         {/* About */}
         <Section title="About" styles={styles}>
-          <View style={styles.settingsRow}>
-            <Text style={styles.rowLabel}>Version</Text>
+          <View style={[styles.settingsRow, styles.lastRow]}>
+            <View style={styles.rowLeft}>
+              <View style={styles.rowIcon}>
+                <Ionicons name="information-circle-outline" size={18} color={colors.navy} />
+              </View>
+              <Text style={styles.rowLabel}>Version</Text>
+            </View>
             <Text style={styles.rowValue}>{version}</Text>
           </View>
         </Section>
 
-        <Pressable style={styles.signOut} onPress={() => setSignOutVisible(true)}>
+        <PressableScale
+          style={styles.signOut}
+          onPress={() => setSignOutVisible(true)}
+          accessibilityRole="button"
+        >
+          <Ionicons name="log-out-outline" size={19} color={colors.navy} />
           <Text style={styles.signOutText}>Sign Out</Text>
-        </Pressable>
+        </PressableScale>
 
         <Pressable
           style={styles.deleteAccount}
@@ -173,10 +185,33 @@ function Section({
   styles: ReturnType<typeof makeStyles>;
 }) {
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+    <View style={{ gap: space.md }}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        {title}
+      </Text>
       <View style={styles.card}>{children}</View>
     </View>
+  );
+}
+
+function Tile({
+  icon,
+  label,
+  onPress,
+  styles,
+  colors,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  styles: ReturnType<typeof makeStyles>;
+  colors: ThemePalette;
+}) {
+  return (
+    <PressableScale style={styles.tile} onPress={onPress} accessibilityRole="button">
+      <Ionicons name={icon} size={24} color={colors.orange} />
+      <Text style={styles.tileLabel}>{label}</Text>
+    </PressableScale>
   );
 }
 
@@ -186,20 +221,29 @@ function SettingsRow({
   onPress,
   styles,
   colors,
+  last = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress?: () => void;
   styles: ReturnType<typeof makeStyles>;
   colors: ThemePalette;
+  last?: boolean;
 }) {
   return (
-    <Pressable style={styles.settingsRow} onPress={onPress} disabled={!onPress}>
+    <Pressable
+      style={[styles.settingsRow, last && styles.lastRow]}
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+    >
       <View style={styles.rowLeft}>
-        <Ionicons name={icon} size={20} color={colors.navy} />
+        <View style={styles.rowIcon}>
+          <Ionicons name={icon} size={18} color={colors.navy} />
+        </View>
         <Text style={styles.rowLabel}>{label}</Text>
       </View>
-      {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.gray300} /> : null}
+      {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.gray400} /> : null}
     </Pressable>
   );
 }
@@ -207,56 +251,62 @@ function SettingsRow({
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.offWhite },
-    titleBar: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
+    scroll: { padding: space.lg, gap: space.xxl, paddingBottom: space.xxxl },
+    profile: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingTop: space.sm },
+    profileEmail: { fontSize: 14, color: colors.textLight, marginTop: space.xs },
+    tiles: { flexDirection: 'row', gap: space.md },
+    tile: {
+      flex: 1,
+      backgroundColor: colors.white,
+      borderRadius: radius.xl,
+      paddingVertical: space.lg,
+      alignItems: 'center',
+      gap: space.sm,
+      ...elevation('card', colors.shadow),
+    },
+    tileLabel: { fontSize: 14, fontWeight: '700', color: colors.navy },
     card: {
       backgroundColor: colors.white,
-      borderRadius: 14,
-      paddingHorizontal: 16,
+      borderRadius: radius.xl,
+      paddingHorizontal: space.lg,
       overflow: 'hidden',
+      ...elevation('card', colors.shadow),
     },
-    profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 },
-    avatar: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: 'rgba(249,115,22,0.15)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    initials: { fontSize: 18, fontWeight: '700', color: colors.orange },
-    profileName: { fontSize: 15, fontWeight: '700', color: colors.navy },
-    profileEmail: { fontSize: 12, color: colors.textLight, marginTop: 2 },
-    sectionTitle: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: colors.textLight,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-      paddingHorizontal: 4,
-    },
+    sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.navy },
     settingsRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingVertical: 14,
+      paddingVertical: space.md,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.gray200,
     },
-    rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    rowLabel: { fontSize: 15, color: colors.navy },
+    lastRow: { borderBottomWidth: 0 },
+    rowLeft: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    rowIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.md,
+      backgroundColor: colors.gray100,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    rowLabel: { fontSize: 15, fontWeight: '600', color: colors.navy },
     rowValue: { fontSize: 15, color: colors.textLight },
     signOut: {
-      backgroundColor: colors.white,
-      borderRadius: 14,
-      paddingVertical: 16,
+      flexDirection: 'row',
+      gap: space.sm,
+      backgroundColor: colors.gray100,
+      borderRadius: radius.pill,
+      height: 54,
       alignItems: 'center',
+      justifyContent: 'center',
     },
-    signOutText: { color: colors.danger, fontSize: 15, fontWeight: '600' },
-    deleteAccount: { paddingVertical: 18, alignItems: 'center', minHeight: 56, justifyContent: 'center' },
+    signOutText: { color: colors.navy, fontSize: 16, fontWeight: '700' },
+    deleteAccount: { paddingVertical: 12, alignItems: 'center', minHeight: 48, justifyContent: 'center' },
     deleteAccountText: {
       color: colors.danger,
       fontSize: 14,
       fontWeight: '600',
-      textDecorationLine: 'underline',
     },
   });
