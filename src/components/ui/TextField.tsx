@@ -1,5 +1,5 @@
 import { forwardRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { radius, space } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
@@ -65,5 +65,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     paddingHorizontal: space.lg,
   },
-  input: { flex: 1, fontSize: 16, height: '100%' },
+  input: {
+    flex: 1,
+    fontSize: 16,
+    height: '100%',
+    // The wrapper draws the focus ring; drop the browser's second outline on web.
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
+  },
 });
