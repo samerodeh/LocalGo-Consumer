@@ -27,7 +27,6 @@ export default function TabsLayout() {
           backgroundColor: colors.white,
           borderTopColor: colors.gray200,
           borderTopWidth: StyleSheet.hairlineWidth,
-          paddingTop: 6,
           ...(Platform.OS === 'ios' ? {} : { elevation: 0 }),
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700', letterSpacing: 0.1 },
