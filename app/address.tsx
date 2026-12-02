@@ -8,14 +8,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius } from '../src/theme/theme';
+import { elevation, radius, space } from '../src/theme/theme';
+import { Chip } from '../src/components/ui/Chip';
+import { IconButton } from '../src/components/ui/IconButton';
+import { TextField } from '../src/components/ui/TextField';
 import { useTheme, type ThemePalette } from '../src/theme/ThemeContext';
 import { DisplayText } from '../src/components/DisplayText';
 import { GradientButton } from '../src/components/GradientButton';
@@ -215,12 +217,10 @@ export default function AddressScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <DisplayText size={24} weight="bold" color={colors.navy}>
-          Delivery Address
+        <DisplayText size={32} weight="black" accessibilityRole="header">
+          Delivery address
         </DisplayText>
-        <Pressable onPress={handleClose} hitSlop={10}>
-          <Ionicons name="close" size={26} color={colors.navy} />
-        </Pressable>
+        <IconButton icon="close" accessibilityLabel="Close" onPress={handleClose} />
       </View>
 
       <KeyboardAvoidingView
@@ -228,7 +228,7 @@ export default function AddressScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={{ padding: 16, gap: 12 }}
+          contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }}
           keyboardShouldPersistTaps="handled"
         >
           {addresses.map((address) => {
@@ -238,21 +238,44 @@ export default function AddressScreen() {
                 key={address.id}
                 style={[styles.addressCard, isDefault && styles.addressCardActive]}
                 onPress={() => setDefault(address.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isDefault }}
               >
-                <Ionicons
-                  name={isDefault ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
-                  color={isDefault ? colors.orange : colors.gray300}
-                />
+                <View
+                  style={[
+                    styles.addressIcon,
+                    { backgroundColor: isDefault ? colors.orangeTint : colors.gray100 },
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      address.personalLabel === 'Home'
+                        ? 'home'
+                        : address.personalLabel === 'Work'
+                          ? 'briefcase'
+                          : 'location'
+                    }
+                    size={18}
+                    color={isDefault ? colors.orange : colors.navy}
+                  />
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.addressName}>{addressDisplayName(address)}</Text>
                   <Text style={styles.addressLine} numberOfLines={1}>
-                    {address.addressLine}
-                    {address.postalCode ? ` • ${address.postalCode}` : ''}
-                    {address.apartmentSuite ? ` • ${address.apartmentSuite}` : ''}
+                    {[address.addressLine, address.postalCode, address.apartmentSuite]
+                      .filter(Boolean)
+                      .join(', ')}
                   </Text>
                 </View>
-                <Pressable onPress={() => remove(address.id)} hitSlop={8}>
+                {isDefault ? (
+                  <Ionicons name="checkmark-circle" size={22} color={colors.orange} />
+                ) : null}
+                <Pressable
+                  onPress={() => remove(address.id)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${addressDisplayName(address)}`}
+                >
                   <Ionicons name="trash-outline" size={20} color={colors.gray400} />
                 </Pressable>
               </Pressable>
@@ -277,17 +300,17 @@ export default function AddressScreen() {
               </Pressable>
 
               <View>
-                <View style={styles.searchField}>
-                  <Ionicons name="search" size={18} color={colors.gray400} />
-                  <TextInput
+                <View>
+                  <TextField
+                    icon="search"
                     placeholder="Search your street address"
-                    placeholderTextColor={colors.gray400}
                     value={addressLine}
                     onChangeText={setAddressLine}
-                    style={styles.searchInput}
                     autoCorrect={false}
                   />
-                  {searching ? <ActivityIndicator size="small" color={colors.gray400} /> : null}
+                  {searching ? (
+                    <ActivityIndicator size="small" color={colors.gray400} style={styles.searchSpinner} />
+                  ) : null}
                 </View>
 
                 {suggestions.length > 0 ? (
@@ -308,34 +331,26 @@ export default function AddressScreen() {
                 ) : null}
               </View>
 
-              <TextInput
+              <TextField
                 placeholder="Postal code"
-                placeholderTextColor={colors.gray400}
                 value={postalCode}
                 onChangeText={setPostalCode}
                 autoCapitalize="characters"
-                style={styles.input}
               />
-              <TextInput
+              <TextField
                 placeholder="Apartment / suite (optional)"
-                placeholderTextColor={colors.gray400}
                 value={apartmentSuite}
                 onChangeText={setApartmentSuite}
-                style={styles.input}
               />
-              <TextInput
+              <TextField
                 placeholder="Building / buzzer entry code (optional)"
-                placeholderTextColor={colors.gray400}
                 value={entryCode}
                 onChangeText={setEntryCode}
-                style={styles.input}
               />
-              <TextInput
+              <TextField
                 placeholder="Delivery instructions (optional)"
-                placeholderTextColor={colors.gray400}
                 value={instructions}
                 onChangeText={setInstructions}
-                style={styles.input}
               />
 
               <Text style={styles.fieldLabel}>Label</Text>
@@ -346,7 +361,6 @@ export default function AddressScreen() {
                     active={label === option}
                     label={option}
                     onPress={() => setLabel(option)}
-                    styles={styles}
                   />
                 ))}
               </View>
@@ -359,7 +373,6 @@ export default function AddressScreen() {
                     active={preference === option}
                     label={option}
                     onPress={() => setPreference(option)}
-                    styles={styles}
                   />
                 ))}
               </View>
@@ -373,8 +386,14 @@ export default function AddressScreen() {
               />
             </View>
           ) : (
-            <Pressable style={styles.addButton} onPress={() => setAdding(true)}>
-              <Ionicons name="add" size={20} color={colors.orange} />
+            <Pressable
+              style={styles.addButton}
+              onPress={() => setAdding(true)}
+              accessibilityRole="button"
+            >
+              <View style={styles.addIcon}>
+                <Ionicons name="add" size={20} color={colors.orange} />
+              </View>
               <Text style={styles.addButtonText}>Add a new address</Text>
             </Pressable>
           )}
@@ -384,110 +403,84 @@ export default function AddressScreen() {
   );
 }
 
-function Chip({
-  label,
-  active,
-  onPress,
-  styles,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-  styles: ReturnType<typeof makeStyles>;
-}) {
-  return (
-    <Pressable style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.offWhite },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  addressCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.white,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.gray200,
-    padding: 14,
-  },
-  addressCardActive: { borderColor: colors.orange },
-  addressName: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  addressLine: { fontSize: 13, color: colors.textLight, marginTop: 2 },
-  form: { backgroundColor: colors.white, borderRadius: 14, padding: 14, gap: 12, marginTop: 4 },
-  locateButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: colors.orange,
-    borderRadius: radius.md,
-    paddingVertical: 12,
-  },
-  locateText: { fontSize: 14, fontWeight: '700', color: colors.orange },
-  searchField: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.gray100,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-  },
-  searchInput: { flex: 1, paddingVertical: 14, fontSize: 15, color: colors.navy },
-  suggestions: {
-    marginTop: 6,
-    backgroundColor: colors.white,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.gray200,
-    overflow: 'hidden',
-  },
-  suggestionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
-  suggestionDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.gray200 },
-  suggestionText: { flex: 1, fontSize: 13.5, color: colors.navy },
-  input: {
-    backgroundColor: colors.gray100,
-    borderRadius: radius.md,
-    padding: 14,
-    fontSize: 15,
-    color: colors.navy,
-  },
-  fieldLabel: { fontSize: 13, fontWeight: '700', color: colors.navy, marginTop: 4 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.gray200,
-    backgroundColor: colors.white,
-  },
-  chipActive: { backgroundColor: colors.orange, borderColor: colors.orange },
-  chipText: { fontSize: 13, color: colors.navy, fontWeight: '600' },
-  chipTextActive: { color: colors.white },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.white,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.gray200,
-    borderStyle: 'dashed',
-    paddingVertical: 16,
-  },
-  addButtonText: { fontSize: 15, fontWeight: '600', color: colors.orange },
-});
+    safe: { flex: 1, backgroundColor: colors.offWhite },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+    },
+    addressCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      backgroundColor: colors.white,
+      borderRadius: radius.xl,
+      borderWidth: 2,
+      borderColor: 'transparent',
+      padding: space.md,
+      ...elevation('card', colors.shadow),
+    },
+    addressCardActive: { borderColor: colors.orange },
+    addressIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addressName: { fontSize: 15, fontWeight: '700', color: colors.navy },
+    addressLine: { fontSize: 13, color: colors.textLight, marginTop: 2 },
+    form: {
+      backgroundColor: colors.white,
+      borderRadius: radius.xl,
+      padding: space.lg,
+      gap: space.md,
+      marginTop: space.xs,
+      ...elevation('card', colors.shadow),
+    },
+    locateButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: space.sm,
+      backgroundColor: colors.orangeTint,
+      borderRadius: radius.pill,
+      height: 50,
+    },
+    locateText: { fontSize: 15, fontWeight: '700', color: colors.orangeDark },
+    searchSpinner: { position: 'absolute', right: space.lg, top: 18 },
+    suggestions: {
+      marginTop: 6,
+      backgroundColor: colors.white,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      ...elevation('float', colors.shadow),
+    },
+    suggestionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: space.md },
+    suggestionDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.gray200 },
+    suggestionText: { flex: 1, fontSize: 14, color: colors.navy },
+    fieldLabel: { fontSize: 15, fontWeight: '800', color: colors.navy, marginTop: space.sm },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+    addButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      backgroundColor: colors.white,
+      borderRadius: radius.xl,
+      padding: space.md,
+      ...elevation('card', colors.shadow),
+    },
+    addIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.md,
+      backgroundColor: colors.orangeTint,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addButtonText: { fontSize: 15, fontWeight: '700', color: colors.navy },
+  });
