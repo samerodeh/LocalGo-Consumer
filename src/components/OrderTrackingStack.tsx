@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { radius } from '../theme/theme';
+import { elevation, radius, space } from '../theme/theme';
+import { GradientButton } from './GradientButton';
+import { DisplayText } from './DisplayText';
 import { useTheme, type ThemePalette } from '../theme/ThemeContext';
 import {
   etaWindow,
@@ -34,15 +36,15 @@ const STEP_INDEX: Record<DeliveryStatus, number> = {
 function headline(status: DeliveryStatus): string {
   switch (status) {
     case 'picked_up':
-      return 'Your order is on the way! 🛵';
+      return 'Your order is on the way';
     case 'nearby':
-      return 'Your driver is almost there! 🛵';
+      return 'Your driver is almost there';
     case 'arrived':
-      return 'Your driver is here! 🎉';
+      return 'Your driver is here';
     case 'delivered':
-      return 'Your order has arrived! 🎉';
+      return 'Your order has arrived';
     default:
-      return 'A driver is on the way! 🎉';
+      return 'A driver is heading to the restaurant';
   }
 }
 
@@ -70,8 +72,15 @@ export function OrderTrackingStack({
         return (
           <View key={order.id} style={styles.card}>
             <View style={styles.topRow}>
-              <Text style={styles.title}>{headline(order.deliveryStatus)}</Text>
-              <Pressable onPress={() => onDismiss(order.id)} hitSlop={8}>
+              <DisplayText size={24} weight="bold" style={{ flex: 1 }}>
+                {headline(order.deliveryStatus)}
+              </DisplayText>
+              <Pressable
+                onPress={() => onDismiss(order.id)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Hide tracking card"
+              >
                 <Ionicons name="close" size={18} color={colors.textLight} />
               </Pressable>
             </View>
@@ -110,7 +119,7 @@ export function OrderTrackingStack({
                         <Ionicons
                           name={step.icon}
                           size={13}
-                          color={done ? colors.white : colors.gray400}
+                          color={done ? colors.onAccent : colors.gray400}
                         />
                       </View>
                       {i < STEPS.length - 1 ? (
@@ -129,13 +138,12 @@ export function OrderTrackingStack({
               })}
             </View>
 
-            <Pressable
+            <GradientButton
+              title="Chat with driver"
+              icon="chatbubble-ellipses"
+              height={46}
               onPress={() => router.push({ pathname: '/chat', params: { orderId: order.id } })}
-              style={styles.chatButton}
-            >
-              <Ionicons name="chatbubble-ellipses" size={15} color={colors.white} />
-              <Text style={styles.chatButtonText}>Chat with driver</Text>
-            </Pressable>
+            />
           </View>
         );
       })}
@@ -145,23 +153,17 @@ export function OrderTrackingStack({
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
-    stack: { gap: 12, marginTop: 20, marginHorizontal: 16 },
+    stack: { gap: space.md, marginTop: space.xxl, marginHorizontal: space.lg },
     card: {
       backgroundColor: colors.white,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      padding: 16,
-      gap: 12,
-      shadowColor: colors.navy,
-      shadowOpacity: 0.06,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 2,
+      borderRadius: radius.xl,
+      padding: space.lg,
+      gap: space.md,
+      ...elevation('card', colors.shadow),
     },
     topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     title: { fontSize: 16, fontWeight: '800', color: colors.navy, flex: 1 },
-    orderNo: { fontSize: 13, color: colors.textLight, marginTop: -4 },
+    orderNo: { fontSize: 14, color: colors.textLight, marginTop: -6 },
     timeline: { flexDirection: 'row', marginTop: 2 },
     stepWrap: { flex: 1, alignItems: 'center', gap: 6 },
     stepRow: { flexDirection: 'row', alignItems: 'center', width: '100%', justifyContent: 'center' },
@@ -188,14 +190,4 @@ const makeStyles = (colors: ThemePalette) =>
     },
     stepLabel: { fontSize: 11, color: colors.gray400, fontWeight: '600' },
     stepLabelDone: { color: colors.navy },
-    chatButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      backgroundColor: colors.orange,
-      borderRadius: radius.md,
-      paddingVertical: 12,
-    },
-    chatButtonText: { fontSize: 14, fontWeight: '700', color: colors.white },
   });
