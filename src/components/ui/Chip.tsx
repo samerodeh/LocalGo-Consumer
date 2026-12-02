@@ -11,11 +11,13 @@ interface Props {
   icon?: IoniconName;
   /** Secondary line under the label (e.g. the dollar amount on a tip chip). */
   sublabel?: string;
+  /** Force the two-line height so a row mixing chips with and without sublabels lines up. */
+  tall?: boolean;
   onPress: () => void;
 }
 
 /** Filter / choice pill. Active state inverts to solid ink, like Uber Eats' filter row. */
-export function Chip({ label, active = false, icon, sublabel, onPress }: Props) {
+export function Chip({ label, active = false, icon, sublabel, tall, onPress }: Props) {
   const { colors } = useTheme();
   const fg = active ? colors.offWhite : colors.navy;
   return (
@@ -26,7 +28,7 @@ export function Chip({ label, active = false, icon, sublabel, onPress }: Props) 
       pressedScale={0.95}
       style={[
         styles.chip,
-        sublabel ? styles.tall : null,
+        sublabel || tall ? styles.tall : null,
         {
           backgroundColor: active ? colors.navy : colors.gray100,
         },

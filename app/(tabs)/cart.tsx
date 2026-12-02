@@ -3,13 +3,17 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius } from '../../src/theme/theme';
+import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
 import { GradientButton } from '../../src/components/GradientButton';
 import { RemoteImage } from '../../src/components/RemoteImage';
 import { CartNotice } from '../../src/components/CartNotice';
 import { ConfirmModal } from '../../src/components/ConfirmModal';
+import { Chip } from '../../src/components/ui/Chip';
+import { EmptyState } from '../../src/components/ui/EmptyState';
+import { QuantityStepper } from '../../src/components/ui/QuantityStepper';
+import { restaurantById } from '../../src/data/restaurants';
 import { useCartStore } from '../../src/store/cartStore';
 import { useAddressStore } from '../../src/store/addressStore';
 import { useAuthStore } from '../../src/store/authStore';
@@ -114,19 +118,26 @@ export default function CartScreen() {
     }
   };
 
+  const restaurant = cartRestaurantID ? restaurantById(cartRestaurantID) : undefined;
+  const itemTotal = lines.reduce((n, l) => n + l.quantity, 0);
+
   if (lines.length === 0) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.titleBar}>
-          <DisplayText size={26} weight="bold">
+          <DisplayText size={36} weight="black" accessibilityRole="header">
             Cart
           </DisplayText>
         </View>
+        <CartNotice />
         <View style={styles.empty}>
-          <Ionicons name="cart-outline" size={48} color={colors.gray400} />
-          <CartNotice />
-          <Text style={styles.emptyTitle}>Your cart is empty</Text>
-          <Text style={styles.emptyBody}>Add items from a restaurant to get started.</Text>
+          <EmptyState
+            icon="bag-handle-outline"
+            title="Your cart is empty"
+            body="Add a few dishes from a restaurant and they'll show up here."
+            actionLabel="Browse restaurants"
+            onAction={() => router.push('/(tabs)')}
+          />
         </View>
         {/* <GoerFab /> */}
       </SafeAreaView>
@@ -136,76 +147,131 @@ export default function CartScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.titleBar}>
-        <DisplayText size={26} weight="bold" color={colors.navy}>
+        <DisplayText size={36} weight="black" accessibilityRole="header">
           Cart
         </DisplayText>
       </View>
 
-      <CartNotice />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-        {lines.map((line) => (
-          <View key={line.item.id} style={styles.row}>
-            <RemoteImage
-              urlString={line.item.imageURL}
-              fallbackIcon={line.item.icon}
-              style={styles.rowImage}
-              iconSize={20}
-              borderRadius={10}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <CartNotice />
+
+        {/* Items, grouped under the restaurant they're from */}
+        <View style={styles.card}>
+          {restaurant ? (
+            <Pressable
+              style={styles.storeRow}
+              onPress={() => router.push(`/restaurant/${restaurant.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`${restaurant.name}. Add more items`}
+            >
+              <RemoteImage
+                urlString={restaurant.logoURL}
+                fallbackIcon={restaurant.heroIcon}
+                style={styles.storeLogo}
+                borderRadius={20}
+                iconSize={16}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.storeName}>{restaurant.name}</Text>
+                <Text style={styles.storeMeta}>
+                  {itemTotal} item{itemTotal === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <View style={styles.addMore}>
+                <Ionicons name="add" size={16} color={colors.navy} />
+                <Text style={styles.addMoreText}>Add items</Text>
+              </View>
+            </Pressable>
+          ) : null}
+          {lines.map((line, i) => (
+            <View key={line.item.id} style={[styles.row, (i > 0 || restaurant) && styles.rowDivider]}>
+              <RemoteImage
+                urlString={line.item.imageURL}
+                fallbackIcon={line.item.icon}
+                style={styles.rowImage}
+                iconSize={20}
+                borderRadius={radius.md}
+              />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.rowName} numberOfLines={2}>
+                  {line.item.name}
+                </Text>
+                <Text style={styles.rowPrice}>${(line.item.price * line.quantity).toFixed(2)}</Text>
+              </View>
+              <QuantityStepper
+                quantity={line.quantity}
+                onAdd={() => add(line.item)}
+                onRemove={() => decrement(line.item)}
+                itemName={line.item.name}
+                size="sm"
+                trashAtOne
+              />
+            </View>
+          ))}
+        </View>
+
+        {/* Delivery */}
+        <Text style={styles.cardTitle}>Delivery</Text>
+        <Pressable
+          style={[styles.card, styles.addressCard]}
+          onPress={() => router.push('/address')}
+          accessibilityRole="button"
+          accessibilityLabel={
+            hasValidLocation && defaultAddress
+              ? `Deliver to ${defaultAddress.addressLine}. Change`
+              : 'Add a delivery address'
+          }
+        >
+          <View
+            style={[
+              styles.iconTile,
+              { backgroundColor: hasValidLocation ? colors.orangeTint : colors.dangerTint },
+            ]}
+          >
+            <Ionicons
+              name={hasValidLocation ? 'location' : 'alert-circle'}
+              size={20}
+              color={hasValidLocation ? colors.orange : colors.danger}
             />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.rowName}>{line.item.name}</Text>
-              <Text style={styles.rowPrice}>${line.item.price.toFixed(2)}</Text>
-            </View>
-            <View style={styles.qtyControl}>
-              <Pressable onPress={() => decrement(line.item)} hitSlop={6}>
-                <Ionicons name="remove-circle" size={24} color={colors.orange} />
-              </Pressable>
-              <Text style={styles.qtyText}>{line.quantity}</Text>
-              <Pressable onPress={() => add(line.item)} hitSlop={6}>
-                <Ionicons name="add-circle" size={24} color={colors.orange} />
-              </Pressable>
-            </View>
           </View>
-        ))}
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[styles.addressTitle, !hasValidLocation && { color: colors.danger }]}
+              numberOfLines={1}
+            >
+              {hasValidLocation && defaultAddress ? defaultAddress.addressLine : 'Add a delivery address'}
+            </Text>
+            <Text style={styles.addressSub} numberOfLines={1}>
+              {hasValidLocation && defaultAddress
+                ? defaultAddress.deliveryPreference
+                : 'Needed before you can place your order'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.gray400} />
+        </Pressable>
 
         {/* Tip your driver (DoorDash-style) */}
-        <View style={styles.tipCard}>
-          <View style={styles.tipHeader}>
-            <Ionicons name="heart" size={16} color={colors.orange} />
-            <Text style={styles.tipTitle}>Add a tip for your driver</Text>
-          </View>
+        <Text style={styles.cardTitle}>Tip your driver</Text>
+        <View style={styles.card}>
           <Text style={styles.tipSub}>100% of your tip goes to the driver.</Text>
           <View style={styles.tipRow}>
-            {TIP_PRESETS.map((pct) => {
-              const active = tipPercent === pct;
-              return (
-                <Pressable
-                  key={pct}
-                  style={[styles.tipChip, active && styles.tipChipActive]}
-                  onPress={() => {
-                    setTipPercent(pct);
-                    setCustomTip('');
-                  }}
-                >
-                  <Text style={[styles.tipChipText, active && styles.tipChipTextActive]}>
-                    {pct === 0 ? 'None' : `${pct}%`}
-                  </Text>
-                  {pct !== 0 ? (
-                    <Text style={[styles.tipChipAmt, active && styles.tipChipTextActive]}>
-                      ${round2((subtotal * pct) / 100).toFixed(2)}
-                    </Text>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-            <Pressable
-              style={[styles.tipChip, tipPercent === null && styles.tipChipActive]}
-              onPress={() => setTipPercent(null)}
-            >
-              <Text style={[styles.tipChipText, tipPercent === null && styles.tipChipTextActive]}>
-                Custom
-              </Text>
-            </Pressable>
+            {TIP_PRESETS.map((pct) => (
+              <Chip
+                key={pct}
+                label={pct === 0 ? 'None' : `${pct}%`}
+                sublabel={pct !== 0 ? `$${round2((subtotal * pct) / 100).toFixed(2)}` : undefined}
+                active={tipPercent === pct}
+                onPress={() => {
+                  setTipPercent(pct);
+                  setCustomTip('');
+                }}
+              />
+            ))}
+            <Chip label="Custom" active={tipPercent === null} onPress={() => setTipPercent(null)} />
           </View>
           {tipPercent === null ? (
             <View style={styles.customTipRow}>
@@ -217,40 +283,30 @@ export default function CartScreen() {
                 onChangeText={setCustomTip}
                 keyboardType="decimal-pad"
                 style={styles.customTipInput}
+                accessibilityLabel="Custom tip amount"
                 autoFocus
               />
             </View>
           ) : null}
         </View>
+
+        {/* Summary */}
+        <Text style={styles.cardTitle}>Summary</Text>
+        <View style={[styles.card, { gap: space.md }]}>
+          <SummaryRow label="Subtotal" value={subtotal} styles={styles} />
+          <SummaryRow label="Delivery fee" value={deliveryFee} styles={styles} />
+          <SummaryRow label="Driver tip" value={tip} styles={styles} />
+          <View style={styles.divider} />
+          <SummaryRow label="Total" value={total} emphasized styles={styles} />
+        </View>
       </ScrollView>
 
-      <View style={styles.summary}>
-        <Pressable style={styles.addressRow} onPress={() => router.push('/address')}>
-          <Ionicons
-            name={hasValidLocation ? 'location' : 'alert-circle'}
-            size={18}
-            color={hasValidLocation ? colors.orange : '#D9534F'}
-          />
-          <Text
-            style={[styles.addressRowText, !hasValidLocation && styles.addressRowWarn]}
-            numberOfLines={1}
-          >
-            {hasValidLocation && defaultAddress
-              ? `Deliver to ${defaultAddress.addressLine}`
-              : 'Add a delivery address to place your order'}
-          </Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.gray400} />
-        </Pressable>
-        <SummaryRow label="Subtotal" value={subtotal} styles={styles} />
-        <SummaryRow label="Delivery Fee" value={deliveryFee} styles={styles} />
-        <SummaryRow label="Driver Tip" value={tip} styles={styles} />
-        <View style={styles.divider} />
-        <SummaryRow label="Total" value={total} emphasized styles={styles} />
+      <View style={styles.checkoutBar}>
         <GradientButton
-          title={`Place Order • $${total.toFixed(2)}`}
+          title="Place order"
+          trailing={`$${total.toFixed(2)}`}
           loading={processing}
           onPress={startCheckout}
-          style={{ marginTop: 8 }}
         />
       </View>
 
@@ -298,83 +354,69 @@ function SummaryRow({
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.offWhite },
-  titleBar: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingBottom: 60 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.navy },
-  emptyBody: { fontSize: 14, color: colors.textLight },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 10,
-  },
-  rowImage: { width: 48, height: 48 },
-  rowName: { fontSize: 14, fontWeight: '700', color: colors.navy },
-  rowPrice: { fontSize: 12, color: colors.textLight },
-  qtyControl: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  qtyText: { fontSize: 14, fontWeight: '700', minWidth: 16, textAlign: 'center', color: colors.navy },
-  tipCard: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 6,
-    gap: 8,
-  },
-  tipHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tipTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  tipSub: { fontSize: 12, color: colors.textLight },
-  tipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
-  tipChip: {
-    minWidth: 58,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.gray200,
-    backgroundColor: colors.white,
-    alignItems: 'center',
-  },
-  tipChipActive: { backgroundColor: colors.orange, borderColor: colors.orange },
-  tipChipText: { fontSize: 14, fontWeight: '700', color: colors.navy },
-  tipChipAmt: { fontSize: 11, color: colors.textLight, marginTop: 1 },
-  tipChipTextActive: { color: colors.white },
-  customTipRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.gray100,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    marginTop: 4,
-  },
-  customTipDollar: { fontSize: 16, fontWeight: '700', color: colors.navy },
-  customTipInput: { flex: 1, paddingVertical: 12, paddingHorizontal: 6, fontSize: 16, color: colors.navy },
-  summary: {
-    backgroundColor: colors.white,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 24,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: -2 },
-    elevation: 8,
-  },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingBottom: 4,
-  },
-  addressRowText: { flex: 1, fontSize: 13.5, color: colors.navy, fontWeight: '600' },
-  addressRowWarn: { color: '#D9534F' },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  summaryLabel: { fontSize: 14, color: colors.textLight },
-  summaryValue: { fontSize: 14, color: colors.navy },
-  summaryStrong: { fontWeight: '700', color: colors.navy },
-  divider: { height: 1, backgroundColor: colors.gray200 },
-});
+    safe: { flex: 1, backgroundColor: colors.offWhite },
+    titleBar: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm },
+    scroll: { paddingHorizontal: space.lg, paddingBottom: space.xxl },
+    empty: { flex: 1, justifyContent: 'center', paddingBottom: 80 },
+    card: {
+      backgroundColor: colors.white,
+      borderRadius: radius.xl,
+      padding: space.lg,
+      ...elevation('card', colors.shadow),
+    },
+    cardTitle: {
+      fontSize: 17,
+      fontWeight: '800',
+      color: colors.navy,
+      marginTop: space.xxl,
+      marginBottom: space.md,
+    },
+    storeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingBottom: space.md },
+    storeLogo: { width: 40, height: 40 },
+    storeName: { fontSize: 16, fontWeight: '800', color: colors.navy },
+    storeMeta: { fontSize: 13, color: colors.textLight },
+    addMore: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.gray100,
+      paddingHorizontal: 12,
+      height: 32,
+      borderRadius: radius.pill,
+    },
+    addMoreText: { fontSize: 13, fontWeight: '700', color: colors.navy },
+    row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+    rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.gray200 },
+    rowImage: { width: 56, height: 56 },
+    rowName: { fontSize: 15, fontWeight: '700', color: colors.navy },
+    rowPrice: { fontSize: 14, color: colors.textLight, fontWeight: '600' },
+    addressCard: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    iconTile: { width: 44, height: 44, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+    addressTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
+    addressSub: { fontSize: 13, color: colors.textLight, marginTop: 2 },
+    tipSub: { fontSize: 13, color: colors.textLight },
+    tipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+    customTipRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.gray100,
+      borderRadius: radius.md,
+      paddingHorizontal: 14,
+      marginTop: space.md,
+    },
+    customTipDollar: { fontSize: 16, fontWeight: '700', color: colors.navy },
+    customTipInput: { flex: 1, paddingVertical: 12, paddingHorizontal: 6, fontSize: 16, color: colors.navy },
+    summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    summaryLabel: { fontSize: 15, color: colors.textLight },
+    summaryValue: { fontSize: 15, color: colors.navy, fontWeight: '600' },
+    summaryStrong: { fontSize: 17, fontWeight: '800', color: colors.navy },
+    divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.gray300 },
+    checkoutBar: {
+      backgroundColor: colors.white,
+      paddingHorizontal: space.lg,
+      paddingTop: space.md,
+      paddingBottom: space.lg,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.gray200,
+    },
+  });
