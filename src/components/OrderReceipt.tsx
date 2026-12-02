@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { radius } from '../theme/theme';
+import { elevation, radius, space } from '../theme/theme';
 import { useTheme, type ThemePalette } from '../theme/ThemeContext';
 import { RemoteImage } from './RemoteImage';
 import { menuItemById } from '../data/menu';
@@ -117,11 +117,10 @@ const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     card: {
       backgroundColor: colors.white,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.gray200,
-      padding: 16,
-      gap: 10,
+      borderRadius: radius.xl,
+      padding: space.lg,
+      gap: space.md,
+      ...elevation('card', colors.shadow),
     },
     cardHeader: {
       flexDirection: 'row',
@@ -131,7 +130,7 @@ const makeStyles = (colors: ThemePalette) =>
     restaurant: { fontSize: 16, fontWeight: '800', color: colors.navy, flex: 1 },
     itemsLabel: { fontSize: 12, color: colors.gray400, fontWeight: '600' },
     itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    itemImage: { width: 36, height: 36, borderRadius: 8 },
+    itemImage: { width: 44, height: 44, borderRadius: radius.md },
     itemImageFallback: {
       backgroundColor: colors.gray100,
       alignItems: 'center',
@@ -153,16 +152,10 @@ const makeStyles = (colors: ThemePalette) =>
     totalLabel: { fontSize: 14, color: colors.textLight },
     totalValue: { fontSize: 14, color: colors.navy, fontWeight: '600' },
     grandLabel: { fontSize: 16, fontWeight: '800', color: colors.navy },
-    grandValue: { fontSize: 18, fontWeight: '800', color: colors.orange },
+    grandValue: { fontSize: 18, fontWeight: '800', color: colors.navy },
     demoNote: { fontSize: 12, color: colors.gray400, marginTop: 2 },
     addressRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-    addressLabel: {
-      fontSize: 11,
-      fontWeight: '700',
-      color: colors.gray400,
-      letterSpacing: 0.5,
-      textTransform: 'uppercase',
-    },
+    addressLabel: { fontSize: 13, fontWeight: '600', color: colors.textLight },
     addressValue: { fontSize: 14, color: colors.navy, fontWeight: '600' },
     addressMeta: { fontSize: 12.5, color: colors.textLight },
   });
