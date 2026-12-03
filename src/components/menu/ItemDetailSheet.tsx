@@ -39,7 +39,7 @@ export function ItemDetailSheet({ item, onClose, onAdd }: Props) {
               onPress={onClose}
               style={styles.close}
             />
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+            <ScrollView style={styles.scroller} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
               <RemoteImage
                 urlString={item.imageURL}
                 fallbackIcon={item.icon}
@@ -105,6 +105,7 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   },
   handle: { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: colors.gray300, alignSelf: 'center' },
   close: { alignSelf: 'flex-end' },
+  scroller: { flexShrink: 1 },
   content: { gap: space.md, paddingBottom: space.xl },
   photo: { width: '100%', height: 240 },
   price: { ...type.title, color: colors.navy },
