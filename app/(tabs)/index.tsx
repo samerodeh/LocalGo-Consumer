@@ -18,6 +18,8 @@ import { PressableScale } from '../../src/components/ui/PressableScale';
 import { CategoryRail } from '../../src/components/home/CategoryRail';
 import { DishCard } from '../../src/components/home/DishCard';
 import { RestaurantCard } from '../../src/components/home/RestaurantCard';
+import { FeaturedBanner } from '../../src/components/home/FeaturedBanner';
+import { restaurants } from '../../src/data/restaurants';
 import {
   categoryTiles,
   quickPicks,
@@ -48,6 +50,11 @@ export default function HomeScreen() {
   const { orders: activeOrders, dismiss } = useOrderTracking();
 
   const tiles = useMemo(() => categoryTiles(), []);
+  // Spotlight the quickest kitchen that's taking orders.
+  const spotlight = useMemo(
+    () => sortRestaurants(restaurants.filter((r) => r.hasMenu), 'fastest')[0],
+    [],
+  );
   const picks = useMemo(() => quickPicks(), []);
 
   // A typed search wins over a selected category; either one switches Home into results mode.
@@ -149,6 +156,12 @@ export default function HomeScreen() {
             }}
           />
         </View>
+
+        {!searching && spotlight ? (
+          <View style={{ marginTop: space.xxl }}>
+            <FeaturedBanner restaurant={spotlight} onPress={() => openRestaurant(spotlight.id)} />
+          </View>
+        ) : null}
 
         {/* Live tracking for every in-flight order — each with its own driver chat. */}
         <OrderTrackingStack orders={activeOrders} onDismiss={dismiss} />
