@@ -54,7 +54,15 @@ export function MenuItemRow({ item, quantity, onAdd, onRemove }: Props) {
             inset={10}
           />
         ) : null}
-        <View style={item.imageURL ? styles.stepperOnPhoto : styles.stepperAlone}>
+        <View
+          style={
+            !item.imageURL
+              ? styles.stepperAlone
+              : itemFit(item) === 'contain'
+                ? styles.stepperOnCorner
+                : styles.stepperOnPhoto
+          }
+        >
           <QuantityStepper
             quantity={quantity}
             onAdd={onAdd}
@@ -87,5 +95,6 @@ const styles = StyleSheet.create({
   media: { minWidth: 72, alignItems: 'flex-end', justifyContent: 'center' },
   photo: { width: PHOTO, height: PHOTO },
   stepperOnPhoto: { position: 'absolute', right: 6, bottom: 6 },
+  stepperOnCorner: { position: 'absolute', right: -8, bottom: -8 },
   stepperAlone: {},
 });
