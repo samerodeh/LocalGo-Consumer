@@ -3,6 +3,7 @@ import { radius } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import { RemoteImage } from '../RemoteImage';
 import { PressableScale } from '../ui/PressableScale';
+import { itemFit } from '../ui/photoFit';
 import type { DishPick } from './discovery';
 
 interface Props {
@@ -28,6 +29,8 @@ export function DishCard({ pick, onPress, width = 156 }: Props) {
         style={[styles.photo, { width, height: width * 0.78 }]}
         borderRadius={radius.lg}
         iconSize={28}
+        fit={itemFit(item)}
+        inset={12}
       />
       <View style={styles.body}>
         <Text numberOfLines={1} style={[styles.name, { color: colors.navy }]}>

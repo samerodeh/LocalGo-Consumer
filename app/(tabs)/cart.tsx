@@ -14,6 +14,7 @@ import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { QuantityStepper } from '../../src/components/ui/QuantityStepper';
 import { restaurantById } from '../../src/data/restaurants';
+import { itemFit } from '../../src/components/ui/photoFit';
 import { useCartStore } from '../../src/store/cartStore';
 import { useAddressStore } from '../../src/store/addressStore';
 import { useAuthStore } from '../../src/store/authStore';
@@ -201,6 +202,8 @@ export default function CartScreen() {
                 style={styles.rowImage}
                 iconSize={20}
                 borderRadius={radius.md}
+                fit={itemFit(line.item)}
+                inset={6}
               />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.rowName} numberOfLines={2}>

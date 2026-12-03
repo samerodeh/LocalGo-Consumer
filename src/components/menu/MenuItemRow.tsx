@@ -4,6 +4,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import type { MenuItem } from '../../types';
 import { RemoteImage } from '../RemoteImage';
 import { QuantityStepper } from '../ui/QuantityStepper';
+import { itemFit } from '../ui/photoFit';
 
 interface Props {
   item: MenuItem;
@@ -49,6 +50,8 @@ export function MenuItemRow({ item, quantity, onAdd, onRemove }: Props) {
             style={styles.photo}
             borderRadius={radius.lg}
             iconSize={26}
+            fit={itemFit(item)}
+            inset={10}
           />
         ) : null}
         <View style={item.imageURL ? styles.stepperOnPhoto : styles.stepperAlone}>

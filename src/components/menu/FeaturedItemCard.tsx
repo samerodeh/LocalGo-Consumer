@@ -4,6 +4,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import type { MenuItem } from '../../types';
 import { RemoteImage } from '../RemoteImage';
 import { QuantityStepper } from '../ui/QuantityStepper';
+import { itemFit } from '../ui/photoFit';
 
 interface Props {
   item: MenuItem;
@@ -25,6 +26,8 @@ export function FeaturedItemCard({ item, quantity, onAdd, onRemove, width = 150 
           style={{ width, height: width }}
           borderRadius={radius.lg}
           iconSize={30}
+          fit={itemFit(item)}
+          inset={14}
         />
         <View style={styles.stepper}>
           <QuantityStepper

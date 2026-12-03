@@ -50,7 +50,14 @@ export function RemoteImage({
     <View
       style={[
         styles.container,
-        { backgroundColor: fit === 'contain' ? colors.plate : colors.gray100, borderRadius },
+        fit === 'contain'
+          ? {
+              backgroundColor: colors.plate,
+              borderRadius,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.gray200,
+            }
+          : { backgroundColor: colors.gray100, borderRadius },
         style,
       ]}
     >

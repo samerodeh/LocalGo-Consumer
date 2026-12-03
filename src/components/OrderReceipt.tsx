@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { elevation, radius, space } from '../theme/theme';
 import { useTheme, type ThemePalette } from '../theme/ThemeContext';
 import { RemoteImage } from './RemoteImage';
+import { itemFit } from './ui/photoFit';
 import { menuItemById } from '../data/menu';
 import { addressLabel, isDemoOrder, money } from '../lib/orderFormat';
 import type { OrderRecord } from '../types';
@@ -42,7 +43,9 @@ export function OrderReceipt({ order }: { order: OrderRecord }) {
                   fallbackIcon={menuItem.icon}
                   style={styles.itemImage}
                   iconSize={18}
-                  borderRadius={8}
+                  borderRadius={radius.md}
+                  fit={itemFit(menuItem)}
+                  inset={4}
                 />
               ) : (
                 <View style={[styles.itemImage, styles.itemImageFallback]}>
