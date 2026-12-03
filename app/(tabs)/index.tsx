@@ -52,7 +52,11 @@ export default function HomeScreen() {
   const tiles = useMemo(() => categoryTiles(), []);
   // Spotlight the quickest kitchen that's taking orders.
   const spotlight = useMemo(
-    () => sortRestaurants(restaurants.filter((r) => r.hasMenu), 'fastest')[0],
+    () =>
+      sortRestaurants(
+        restaurants.filter((r) => r.hasMenu),
+        'fastest',
+      )[0],
     [],
   );
   const picks = useMemo(() => quickPicks(), []);

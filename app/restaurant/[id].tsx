@@ -27,8 +27,10 @@ import { restaurantById } from '../../src/data/restaurants';
 import { menuCategoriesForRestaurant, menuItemsForRestaurant } from '../../src/data/menu';
 import type { MenuItem } from '../../src/types';
 import { useCartStore } from '../../src/store/cartStore';
+import { photoFit } from '../../src/components/ui/photoFit';
 
 const HERO = 280;
+const HERO_FRAME = 176;
 
 export default function RestaurantMenuScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -80,6 +82,7 @@ export default function RestaurantMenuScreen() {
   const [stuck, setStuck] = useState(false);
   const TAB_BAR_H = 56 + insets.top + 44;
 
+  const heroCutout = photoFit(restaurant?.heroImageURL ?? null) === 'contain';
   const quantityOf = (itemId: string) => lines.find((l) => l.item.id === itemId)?.quantity ?? 0;
 
   if (!restaurant) {
@@ -140,35 +143,59 @@ export default function RestaurantMenuScreen() {
         scrollEventThrottle={32}
         contentContainerStyle={{ paddingBottom: itemCount > 0 ? 120 : space.xxxl }}
       >
-        {/* 0 — Hero */}
-        <View>
-          <RemoteImage
-            urlString={restaurant.heroImageURL}
-            fallbackIcon={restaurant.heroIcon}
-            style={{ height: HERO, width: '100%' }}
-            iconSize={64}
-            priority="high"
-          />
-          <LinearGradient
-            colors={['transparent', colors.scrim]}
-            style={styles.heroScrim}
-            pointerEvents="none"
-          />
-        </View>
+        {/* 0 — Hero: deep brand header with the dish framed, never stretched */}
+        <LinearGradient
+          colors={[colors.heroInk, colors.heroInk2]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.hero, { height: HERO + insets.top, paddingTop: insets.top }]}
+        >
+          <View style={[styles.glow, { backgroundColor: colors.orange }]} />
+          <View style={[styles.glowInner, { backgroundColor: colors.orangeLight }]} />
+          {heroCutout ? (
+            <RemoteImage
+              urlString={restaurant.heroImageURL}
+              fallbackIcon={restaurant.heroIcon}
+              style={styles.heroCutout}
+              fit="contain"
+              inset={0}
+              bare
+              iconSize={64}
+              priority="high"
+            />
+          ) : (
+            <RemoteImage
+              urlString={restaurant.heroImageURL}
+              fallbackIcon={restaurant.heroIcon}
+              style={[styles.heroFramed, { borderColor: colors.heroInk2 }]}
+              borderRadius={HERO_FRAME / 2}
+              iconSize={56}
+              priority="high"
+            />
+          )}
+          <View style={styles.heroText}>
+            <RemoteImage
+              urlString={restaurant.logoURL}
+              fallbackIcon={restaurant.heroIcon}
+              style={styles.logo}
+              iconSize={20}
+              borderRadius={26}
+            />
+            <DisplayText
+              size={44}
+              weight="black"
+              color={colors.heroText}
+              numberOfLines={2}
+              accessibilityRole="header"
+            >
+              {restaurant.name}
+            </DisplayText>
+            <Text style={[styles.cuisine, { color: colors.heroMuted }]}>{restaurant.cuisine}</Text>
+          </View>
+        </LinearGradient>
 
         {/* 1 — Header sheet */}
         <View style={styles.sheet}>
-          <RemoteImage
-            urlString={restaurant.logoURL}
-            fallbackIcon={restaurant.heroIcon}
-            style={styles.logo}
-            iconSize={24}
-            borderRadius={34}
-          />
-          <DisplayText size={38} weight="black" accessibilityRole="header">
-            {restaurant.name}
-          </DisplayText>
-          <Text style={styles.cuisine}>{restaurant.cuisine}</Text>
           <View style={styles.addressRow}>
             <Ionicons name="location-outline" size={14} color={colors.textLight} />
             <Text style={styles.address} numberOfLines={1}>
@@ -377,7 +404,41 @@ const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.offWhite },
     centered: { alignItems: 'center', justifyContent: 'center' },
-    heroScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: HERO * 0.6 },
+    hero: { overflow: 'hidden' },
+    glow: {
+      position: 'absolute',
+      width: 300,
+      height: 300,
+      borderRadius: 150,
+      right: -90,
+      bottom: -40,
+      opacity: 0.16,
+    },
+    glowInner: {
+      position: 'absolute',
+      width: 200,
+      height: 200,
+      borderRadius: 100,
+      right: -40,
+      bottom: 10,
+      opacity: 0.2,
+    },
+    heroCutout: { position: 'absolute', width: 230, height: 230, right: -58, bottom: 34 },
+    heroFramed: {
+      position: 'absolute',
+      width: HERO_FRAME,
+      height: HERO_FRAME,
+      right: 20,
+      bottom: 48,
+      borderWidth: 6,
+    },
+    heroText: {
+      position: 'absolute',
+      left: space.lg,
+      bottom: 48,
+      width: '56%',
+      gap: 4,
+    },
     floatingBack: { position: 'absolute', left: space.lg },
     sheet: {
       marginTop: -28,
@@ -385,20 +446,18 @@ const makeStyles = (colors: ThemePalette) =>
       borderTopLeftRadius: radius.xxl,
       borderTopRightRadius: radius.xxl,
       paddingHorizontal: space.lg,
-      paddingTop: 44,
+      paddingTop: space.xl,
       paddingBottom: space.lg,
     },
     logo: {
-      position: 'absolute',
-      top: -34,
-      left: space.lg,
-      width: 68,
-      height: 68,
-      borderWidth: 4,
-      borderColor: colors.offWhite,
+      width: 52,
+      height: 52,
+      borderWidth: 3,
+      borderColor: colors.heroText,
+      marginBottom: space.sm,
     },
-    cuisine: { fontSize: 15, color: colors.textLight, marginTop: 2 },
-    addressRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+    cuisine: { fontSize: 15, fontWeight: '600' },
+    addressRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     address: { fontSize: 13, color: colors.textLight, flexShrink: 1 },
     infoStrip: {
       flexDirection: 'row',
