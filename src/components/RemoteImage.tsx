@@ -48,6 +48,9 @@ export function RemoteImage({
 }: Props) {
   const { colors } = useTheme();
   const [failed, setFailed] = useState(false);
+  // Hide the fallback icon once the photo is in, so it can't show through
+  // transparent cut-outs.
+  const [loaded, setLoaded] = useState(false);
 
   return (
     <View
@@ -66,7 +69,7 @@ export function RemoteImage({
         style,
       ]}
     >
-      <Ionicons name={fallbackIcon} size={iconSize} color={colors.orange} />
+      {loaded ? null : <Ionicons name={fallbackIcon} size={iconSize} color={colors.orange} />}
       {urlString && !failed ? (
         <Image
           source={{ uri: urlString }}
@@ -86,7 +89,11 @@ export function RemoteImage({
           priority={priority}
           transition={150}
           recyclingKey={urlString}
-          onError={() => setFailed(true)}
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            setLoaded(false);
+            setFailed(true);
+          }}
         />
       ) : null}
     </View>
