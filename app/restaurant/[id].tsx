@@ -22,6 +22,7 @@ import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { MenuItemRow } from '../../src/components/menu/MenuItemRow';
 import { FeaturedItemCard } from '../../src/components/menu/FeaturedItemCard';
+import { ItemDetailSheet } from '../../src/components/menu/ItemDetailSheet';
 import { FloatingCartBar } from '../../src/components/menu/FloatingCartBar';
 import { restaurantById } from '../../src/data/restaurants';
 import { menuCategoriesForRestaurant, menuItemsForRestaurant } from '../../src/data/menu';
@@ -80,6 +81,7 @@ export default function RestaurantMenuScreen() {
   const menuY = useRef(0);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [stuck, setStuck] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const TAB_BAR_H = 56 + insets.top + 44;
 
   const heroCutout = photoFit(restaurant?.heroImageURL ?? null) === 'contain';
@@ -248,6 +250,7 @@ export default function RestaurantMenuScreen() {
                     quantity={quantityOf(item.id)}
                     onAdd={() => add(item, restaurant.id)}
                     onRemove={() => decrement(item)}
+                    onOpen={() => setSelectedItem(item)}
                   />
                 ))}
               </ScrollView>
@@ -347,6 +350,7 @@ export default function RestaurantMenuScreen() {
                       quantity={quantityOf(item.id)}
                       onAdd={() => add(item, restaurant.id)}
                       onRemove={() => decrement(item)}
+                      onOpen={() => setSelectedItem(item)}
                     />
                   </View>
                 ))}
@@ -379,6 +383,13 @@ export default function RestaurantMenuScreen() {
       {restaurant.hasMenu && itemCount > 0 ? (
         <FloatingCartBar itemCount={itemCount} subtotal={subtotal} onPress={goToCart} />
       ) : null}
+      <ItemDetailSheet
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        onAdd={(item, quantity) => {
+          for (let i = 0; i < quantity; i++) add(item, restaurant.id);
+        }}
+      />
     </View>
   );
 }

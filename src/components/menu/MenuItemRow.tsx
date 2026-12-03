@@ -5,12 +5,14 @@ import type { MenuItem } from '../../types';
 import { RemoteImage } from '../RemoteImage';
 import { QuantityStepper } from '../ui/QuantityStepper';
 import { itemFit } from '../ui/photoFit';
+import { PressableScale } from '../ui/PressableScale';
 
 interface Props {
   item: MenuItem;
   quantity: number;
   onAdd: () => void;
   onRemove: () => void;
+  onOpen: () => void;
 }
 
 /**
@@ -18,12 +20,12 @@ interface Props {
  * the stepper riding its bottom corner. Items without a photo keep the stepper
  * in the same column so prices and controls stay aligned down the list.
  */
-export function MenuItemRow({ item, quantity, onAdd, onRemove }: Props) {
+export function MenuItemRow({ item, quantity, onAdd, onRemove, onOpen }: Props) {
   const { colors } = useTheme();
   const inCart = quantity > 0;
   return (
     <View style={styles.row}>
-      <View style={styles.text}>
+      <PressableScale style={styles.text} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
         <View style={styles.nameRow}>
           {inCart ? (
             <View style={[styles.qtyTag, { backgroundColor: colors.orange }]}>
@@ -40,10 +42,10 @@ export function MenuItemRow({ item, quantity, onAdd, onRemove }: Props) {
             {item.itemDescription}
           </Text>
         ) : null}
-      </View>
+      </PressableScale>
 
       <View style={styles.media}>
-        {item.imageURL ? (
+        <PressableScale onPress={onOpen} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
           <RemoteImage
             urlString={item.imageURL}
             fallbackIcon={item.icon}
@@ -53,12 +55,10 @@ export function MenuItemRow({ item, quantity, onAdd, onRemove }: Props) {
             fit={itemFit(item)}
             inset={10}
           />
-        ) : null}
+        </PressableScale>
         <View
           style={
-            !item.imageURL
-              ? styles.stepperAlone
-              : itemFit(item) === 'contain'
+            itemFit(item) === 'contain'
                 ? styles.stepperOnCorner
                 : styles.stepperOnPhoto
           }
@@ -92,9 +92,8 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1, fontSize: 16, fontWeight: '700', lineHeight: 21 },
   price: { fontSize: 14, fontWeight: '600' },
   desc: { fontSize: 13, lineHeight: 18 },
-  media: { minWidth: 72, alignItems: 'flex-end', justifyContent: 'center' },
+  media: { width: PHOTO, alignItems: 'flex-end', justifyContent: 'center' },
   photo: { width: PHOTO, height: PHOTO },
   stepperOnPhoto: { position: 'absolute', right: 6, bottom: 6 },
   stepperOnCorner: { position: 'absolute', right: -8, bottom: -8 },
-  stepperAlone: {},
 });
