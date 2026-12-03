@@ -1,8 +1,9 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { space } from '../../theme/theme';
+import { space, tintKeys } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import { RemoteImage } from '../RemoteImage';
 import { PressableScale } from '../ui/PressableScale';
+import { photoFit } from '../ui/photoFit';
 import type { CategoryTile } from './discovery';
 
 interface Props {
@@ -20,7 +21,8 @@ export function CategoryRail({ tiles, active, onSelect }: Props) {
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.rail}
     >
-      {tiles.map((tile) => {
+      {tiles.map((tile, i) => {
+        const cutout = photoFit(tile.imageURL, tile.label) === 'contain';
         const selected = active?.toLowerCase() === tile.label.toLowerCase();
         return (
           <PressableScale
@@ -33,13 +35,20 @@ export function CategoryRail({ tiles, active, onSelect }: Props) {
             style={styles.tile}
           >
             <View style={[styles.ring, { borderColor: selected ? colors.orange : 'transparent' }]}>
-              <RemoteImage
-                urlString={tile.imageURL}
-                fallbackIcon={tile.icon}
-                style={styles.photo}
-                borderRadius={32}
-                iconSize={24}
-              />
+              <View
+                style={[styles.plate, { backgroundColor: colors[tintKeys[i % tintKeys.length]] }]}
+              >
+                <RemoteImage
+                  urlString={tile.imageURL}
+                  fallbackIcon={tile.icon}
+                  style={cutout ? styles.cutout : styles.photo}
+                  borderRadius={cutout ? 0 : 32}
+                  fit={cutout ? 'contain' : 'cover'}
+                  inset={0}
+                  bare={cutout}
+                  iconSize={24}
+                />
+              </View>
             </View>
             <Text
               numberOfLines={2}
@@ -62,7 +71,16 @@ const styles = StyleSheet.create({
   rail: { paddingHorizontal: space.lg, gap: space.md },
   tile: { width: 76, alignItems: 'center', gap: 6 },
   ring: { padding: 3, borderRadius: 40, borderWidth: 2 },
-  photo: { width: 64, height: 64 },
+  plate: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  photo: { width: 66, height: 66 },
+  cutout: { width: 54, height: 54 },
   label: { fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 15 },
   labelActive: { fontWeight: '800' },
 });
