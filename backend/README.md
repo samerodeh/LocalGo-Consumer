@@ -23,8 +23,9 @@ The link opens `GET /auth/password-reset`, a branded page served by FastAPI;
 credential through the server-only Supabase Auth admin API. Tokens expire after
 20 minutes. No service key or reset token is shipped in the Expo bundle.
 
-Before enabling it, apply
-`supabase/migrations/202612030001_localgo_password_reset.sql`, then set
+The connected LocalGo project has applied
+`supabase/migrations/20261203211010_localgo_password_reset.sql`. For another
+environment, apply that migration before enabling recovery, then set
 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`,
 `PASSWORD_RESET_PUBLIC_URL` and a stable 32+ character
 `PASSWORD_RESET_PEPPER` in the FastAPI deployment. Use an HTTPS public URL for
