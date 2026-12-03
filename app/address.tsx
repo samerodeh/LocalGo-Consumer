@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,6 +21,7 @@ import { TextField } from '../src/components/ui/TextField';
 import { useTheme, type ThemePalette } from '../src/theme/ThemeContext';
 import { DisplayText } from '../src/components/DisplayText';
 import { GradientButton } from '../src/components/GradientButton';
+import { PressableScale } from '../src/components/ui/PressableScale';
 import { useAddressStore, addressDisplayName } from '../src/store/addressStore';
 import { searchAddresses, reverseGeocode, type GeoResult } from '../src/lib/geocoding';
 import { DELIVERY_ZONE, isInDeliveryZone } from '../src/lib/deliveryZone';
@@ -28,6 +29,46 @@ import type { DeliveryPreference, PersonalLabel } from '../src/types';
 
 const LABELS: PersonalLabel[] = ['Home', 'Work', 'None'];
 const PREFERENCES: DeliveryPreference[] = ['Leave at door', 'Meet at door'];
+const LOCATION_TIMEOUT_MS = 12000;
+
+function browserPosition(): Promise<{ lat: number; lng: number }> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation || !window.isSecureContext) {
+      reject(new Error('Browser location needs a secure page and location support. Use localhost or HTTPS.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
+      (error) => reject(new Error(error.code === 1
+        ? 'Location access is blocked in this browser. Allow location for localhost, then try again.'
+        : 'The browser could not find your location. Check device location services or search for your address.')),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: LOCATION_TIMEOUT_MS },
+    );
+  });
+}
+
+async function nativePosition(): Promise<{ lat: number; lng: number }> {
+  const enabled = await Location.hasServicesEnabledAsync();
+  if (!enabled) throw new Error('Turn on Location in your phone settings, then try again.');
+  const permission = await Location.requestForegroundPermissionsAsync();
+  if (!permission.granted) throw new Error('Allow LocalGO to use your location in Android settings, or search for your address.');
+  const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 100 }).catch(() => null);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const current = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('Location is taking too long. Try again outdoors or search for your address.')), LOCATION_TIMEOUT_MS);
+      }),
+    ]);
+    return { lat: current.coords.latitude, lng: current.coords.longitude };
+  } catch (error) {
+    if (lastKnown) return { lat: lastKnown.coords.latitude, lng: lastKnown.coords.longitude };
+    throw error;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 export default function AddressScreen() {
   const router = useRouter();
@@ -52,76 +93,68 @@ export default function AddressScreen() {
   // Address autocomplete state.
   const [suggestions, setSuggestions] = useState<GeoResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Set right after a suggestion/GPS fill so the effect below doesn't immediately
-  // re-search the text we just injected.
-  const suppressSearch = useRef(false);
-
-  const canSave = addressLine.trim().length > 0;
+  const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const canSave = addressLine.trim().length > 0 && coords !== null;
 
   // Debounced address search as the user types.
   useEffect(() => {
-    if (suppressSearch.current) {
-      suppressSearch.current = false;
+    if (coords) {
+      setSearching(false);
       return;
     }
     const q = addressLine.trim();
     if (q.length < 3) {
       setSuggestions([]);
       setSearching(false);
+      setHasSearched(false);
       return;
     }
     const controller = new AbortController();
     setSearching(true);
     const handle = setTimeout(async () => {
       const results = await searchAddresses(q, controller.signal);
-      setSuggestions(results);
-      setSearching(false);
+      if (!controller.signal.aborted) {
+        setSuggestions(results);
+        setSearching(false);
+        setHasSearched(true);
+      }
     }, 320);
     return () => {
       clearTimeout(handle);
       controller.abort();
     };
-  }, [addressLine]);
+  }, [addressLine, coords]);
 
   const applyResult = (r: GeoResult) => {
-    suppressSearch.current = true;
     setAddressLine(r.addressLine);
     setPostalCode(r.postalCode);
     setCoords({ lat: r.latitude, lng: r.longitude });
     setSuggestions([]);
+    setHasSearched(false);
+    setNotice({ kind: 'success', text: 'Montreal address selected. Check the street number and unit before saving.' });
   };
 
   const useCurrentLocation = async () => {
     setLocating(true);
+    setNotice(null);
+    setCoords(null);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(
-          'Location permission needed',
-          'Enable location access to detect your current address, or enter it manually.',
-        );
-        return;
+      const position = Platform.OS === 'web' ? await browserPosition() : await nativePosition();
+      if (!isInDeliveryZone(position.lat, position.lng)) {
+        throw new Error(`Your current location is outside our ${DELIVERY_ZONE.radiusKm} km Montreal delivery area. Search for a delivery address within it.`);
       }
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const geo = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+      const geo = await reverseGeocode(position.lat, position.lng);
       if (geo) {
         applyResult(geo);
-        Alert.alert(
-          'Please double-check your address',
-          'We filled in your address from your current location. Please review it and make sure it’s correct before saving.',
-        );
+        setNotice({ kind: 'success', text: 'Location found. Double-check the street number and unit before saving.' });
       } else {
-        // Still capture the coordinates even if reverse geocoding found no street.
-        suppressSearch.current = true;
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        Alert.alert('Location found', 'We pinned your location — please type your street address.');
+        throw new Error('We found your location but could not identify a Montreal street address. Search for your address below.');
       }
-    } catch {
-      Alert.alert('Could not get location', 'Please enter your address manually.');
+    } catch (error) {
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Could not get location. Search for your address below.' });
     } finally {
       setLocating(false);
     }
@@ -135,33 +168,20 @@ export default function AddressScreen() {
     setInstructions('');
     setCoords(null);
     setSuggestions([]);
+    setHasSearched(false);
+    setNotice(null);
   };
 
   const onSave = async () => {
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      // Every saved address must be a real, geocodable location — checkout
-      // refuses to place orders without verified coordinates. If the user
-      // typed the address manually (no suggestion tapped, no GPS), try to
-      // resolve it now; refuse the save when nothing matches.
-      let resolved = coords;
-      if (!resolved) {
-        const query = [addressLine.trim(), postalCode.trim()].filter(Boolean).join(' ');
-        const matches = await searchAddresses(query);
-        const first = matches[0];
-        if (first) {
-          resolved = { lat: first.latitude, lng: first.longitude };
-        } else {
-          Alert.alert(
-            'Address not found',
-            'We couldn’t verify that address. Please pick one of the search suggestions or use your current location.',
-          );
-          return;
-        }
-      }
+      // A verified suggestion or reverse-geocoded location is required. Never
+      // silently bind the first search hit to a different street line.
+      if (!coords) return;
       // Refuse addresses outside the deliverable service area.
-      if (!isInDeliveryZone(resolved.lat, resolved.lng)) {
+      if (!isInDeliveryZone(coords.lat, coords.lng)) {
+        setNotice({ kind: 'error', text: `This address is outside our ${DELIVERY_ZONE.radiusKm} km Montreal delivery area. Choose another Montreal address.` });
         Alert.alert(
           'Outside our delivery area',
           `We only deliver within ${DELIVERY_ZONE.radiusKm} km of ${DELIVERY_ZONE.label}. Please enter a delivery address inside that area.`,
@@ -178,6 +198,7 @@ export default function AddressScreen() {
         (a) => key(a.addressLine, a.postalCode, a.apartmentSuite) === newKey,
       );
       if (isDuplicate) {
+        setNotice({ kind: 'error', text: 'You already have this address in your list.' });
         Alert.alert('Address already saved', 'You already have this address in your list.');
         return;
       }
@@ -187,8 +208,8 @@ export default function AddressScreen() {
         apartmentSuite: apartmentSuite.trim(),
         entryCode: entryCode.trim(),
         instructions: instructions.trim(),
-        latitude: resolved.lat,
-        longitude: resolved.lng,
+        latitude: coords.lat,
+        longitude: coords.lng,
         personalLabel: label,
         deliveryPreference: preference,
         makeDefault: true,
@@ -281,10 +302,12 @@ export default function AddressScreen() {
 
           {adding ? (
             <View style={styles.form}>
-              <Pressable
+              <PressableScale
                 style={styles.locateButton}
                 onPress={useCurrentLocation}
                 disabled={locating}
+                accessibilityRole="button"
+                accessibilityLabel={locating ? 'Detecting your location' : 'Use my current location'}
               >
                 {locating ? (
                   <ActivityIndicator size="small" color={colors.orange} />
@@ -294,15 +317,31 @@ export default function AddressScreen() {
                 <Text style={styles.locateText}>
                   {locating ? 'Detecting your location…' : 'Use my current location'}
                 </Text>
-              </Pressable>
+              </PressableScale>
+
+              {notice ? (
+                <Text
+                  style={[styles.notice, notice.kind === 'error' ? styles.noticeError : styles.noticeSuccess]}
+                  accessibilityLiveRegion="polite"
+                >
+                  {notice.text}
+                </Text>
+              ) : null}
 
               <View>
                 <View>
                   <TextField
                     icon="search"
-                    placeholder="Search your street address"
+                    placeholder="Search a Montreal street address"
                     value={addressLine}
-                    onChangeText={setAddressLine}
+                    onChangeText={(text) => {
+                      setAddressLine(text);
+                      setPostalCode('');
+                      setCoords(null);
+                      setSuggestions([]);
+                      setHasSearched(false);
+                      setNotice(null);
+                    }}
                     autoCorrect={false}
                   />
                   {searching ? (
@@ -317,18 +356,28 @@ export default function AddressScreen() {
                 {suggestions.length > 0 ? (
                   <View style={styles.suggestions}>
                     {suggestions.map((s, i) => (
-                      <Pressable
+                      <PressableScale
                         key={`${s.label}-${i}`}
                         style={[styles.suggestionRow, i > 0 && styles.suggestionDivider]}
                         onPress={() => applyResult(s)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Select ${s.label}`}
                       >
                         <Ionicons name="location-outline" size={16} color={colors.textLight} />
                         <Text style={styles.suggestionText} numberOfLines={2}>
                           {s.label}
                         </Text>
-                      </Pressable>
+                      </PressableScale>
                     ))}
                   </View>
+                ) : null}
+                {hasSearched && !searching && !coords && suggestions.length === 0 ? (
+                  <Text style={styles.searchHint} accessibilityLiveRegion="polite">
+                    No Montreal street address found. Include the building number and try a shorter street name.
+                  </Text>
+                ) : null}
+                {!coords ? (
+                  <Text style={styles.searchHint}>Choose a suggestion to verify the address before saving.</Text>
                 ) : null}
               </View>
 
@@ -461,9 +510,13 @@ const makeStyles = (colors: ThemePalette) =>
       overflow: 'hidden',
       ...elevation('float', colors.shadow),
     },
-    suggestionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: space.md },
+    suggestionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: space.md, minHeight: 48 },
     suggestionDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.gray200 },
     suggestionText: { flex: 1, fontSize: 14, color: colors.navy },
+    searchHint: { fontSize: 13, lineHeight: 18, color: colors.textLight, marginTop: space.sm },
+    notice: { fontSize: 14, lineHeight: 20, borderRadius: radius.md, padding: space.md },
+    noticeError: { color: colors.danger, backgroundColor: colors.dangerTint },
+    noticeSuccess: { color: colors.navy, backgroundColor: colors.successTint },
     fieldLabel: { fontSize: 15, fontWeight: '800', color: colors.navy, marginTop: space.sm },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
     addButton: {
