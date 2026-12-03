@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View, type ViewStyle, type StyleProp } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -51,6 +51,10 @@ export function RemoteImage({
   // Hide the fallback icon once the photo is in, so it can't show through
   // transparent cut-outs.
   const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    setLoaded(false);
+    setFailed(false);
+  }, [urlString]);
 
   return (
     <View
