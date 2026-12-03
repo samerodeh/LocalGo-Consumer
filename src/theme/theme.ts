@@ -34,7 +34,25 @@ export const colors = {
   glass: 'rgba(255,255,255,0.92)',
   /** Text/icons that sit on the orange accent or on a scrim. */
   onAccent: '#FFFFFF',
+
+  /** Backdrop for product shots shot on white (cans, cut-out pizzas). Stays light in dark mode so the photo's own white edge blends in. */
+  plate: '#FFFFFF',
+  /** Deep brand surface for hero headers and feature banners — the same in both themes. */
+  heroInk: '#0B1220',
+  heroInk2: '#1F2A44',
+  heroText: '#F8FAFC',
+  heroMuted: '#A5B4CB',
+
+  // Warm tints for category tiles and restaurant posters (cycled, never meaningful on their own).
+  tintPeach: '#FFEDD5',
+  tintButter: '#FEF3C7',
+  tintRose: '#FFE4E6',
+  tintMint: '#DCFCE7',
+  tintSky: '#E0F2FE',
 } as const;
+
+/** The tint cycle, in order. */
+export const tintKeys = ['tintPeach', 'tintButter', 'tintRose', 'tintMint', 'tintSky'] as const;
 
 /** The orange → orangeDark accent gradient used on primary buttons and CTAs. */
 export const accentGradient = [colors.orange, colors.orangeDark] as const;

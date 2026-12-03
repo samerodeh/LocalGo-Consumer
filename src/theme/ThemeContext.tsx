@@ -40,6 +40,18 @@ const darkColors: ThemePalette = {
   scrim: 'rgba(2,6,23,0.70)',
   glass: 'rgba(17,28,46,0.88)',
   onAccent: '#FFFFFF',
+
+  plate: '#F8FAFC',
+  heroInk: '#0B1220',
+  heroInk2: '#1F2A44',
+  heroText: '#F8FAFC',
+  heroMuted: '#A5B4CB',
+
+  tintPeach: '#3A2516',
+  tintButter: '#352B12',
+  tintRose: '#3A1D24',
+  tintMint: '#153023',
+  tintSky: '#13283A',
 };
 
 const STORAGE_KEY = 'localgo.theme';
