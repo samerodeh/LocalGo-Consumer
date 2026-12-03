@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius, space } from '../../src/theme/theme';
+import { radius, space, tintKeys } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
 import { useAuthStore } from '../../src/store/authStore';
@@ -240,8 +240,13 @@ export default function HomeScreen() {
               ))}
             </ScrollView>
             <View style={styles.cardList}>
-              {restaurantResults.map((r) => (
-                <RestaurantCard key={r.id} restaurant={r} onPress={() => openRestaurant(r.id)} />
+              {restaurantResults.map((r, i) => (
+                <RestaurantCard
+                  key={r.id}
+                  restaurant={r}
+                  tint={tintKeys[i % tintKeys.length]}
+                  onPress={() => openRestaurant(r.id)}
+                />
               ))}
             </View>
           </>
@@ -298,5 +303,5 @@ const makeStyles = (colors: ThemePalette) =>
     section: { marginTop: space.xxxl, marginBottom: space.md },
     shelf: { paddingHorizontal: space.lg, gap: space.md },
     chips: { paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.lg },
-    cardList: { paddingHorizontal: space.lg, gap: space.xxl + space.xs },
+    cardList: { paddingHorizontal: space.lg, gap: space.lg },
   });
