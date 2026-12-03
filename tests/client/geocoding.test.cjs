@@ -50,12 +50,16 @@ test('autocomplete returns only precise Montreal addresses and removes duplicate
 });
 
 test('reverse lookup skips non-Montreal places and street centroids', async () => {
+  const urls = [];
   const geocoding = loadGeocoding([
     feature('Laval', '275', 'Rue Notre-Dame Est', 'H7A 1A1'),
     feature('Montreal', undefined, 'Rue Notre-Dame Est', ''),
     feature('Montreal', '275', 'Rue Notre-Dame Est', 'H2Y 1G8'),
-  ], []);
+  ], urls);
   const result = await geocoding.reverseGeocode(45.5088382, -73.554142);
   assert.equal(result.addressLine, '275 Rue Notre-Dame Est');
   assert.equal(result.city, 'Montreal');
+  const url = new URL(urls[0]);
+  assert.equal(url.searchParams.get('layer'), 'house');
+  assert.equal(url.searchParams.get('radius'), '0.1');
 });

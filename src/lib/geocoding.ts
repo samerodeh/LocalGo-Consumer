@@ -106,6 +106,15 @@ export async function reverseGeocode(
   longitude: number,
 ): Promise<GeoResult | null> {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  const params = new URLSearchParams({ lat: String(latitude), lon: String(longitude), lang: 'en', limit: '10' });
+  // Restrict nearby results to address points. Otherwise a POI or street can
+  // occupy the limited result set and hide the nearest numbered address.
+  const params = new URLSearchParams({
+    lat: String(latitude),
+    lon: String(longitude),
+    lang: 'en',
+    layer: 'house',
+    radius: '0.1',
+    limit: '10',
+  });
   return (await photonResults(`/reverse?${params.toString()}`))[0] ?? null;
 }

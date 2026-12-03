@@ -30,40 +30,72 @@ import type { DeliveryPreference, PersonalLabel } from '../src/types';
 const LABELS: PersonalLabel[] = ['Home', 'Work', 'None'];
 const PREFERENCES: DeliveryPreference[] = ['Leave at door', 'Meet at door'];
 const LOCATION_TIMEOUT_MS = 12000;
+const MAX_ADDRESS_ACCURACY_METERS = 100;
+type DevicePosition = { lat: number; lng: number; accuracy: number };
 
-function browserPosition(): Promise<{ lat: number; lng: number }> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation || !window.isSecureContext) {
-      reject(new Error('Browser location needs a secure page and location support. Use localhost or HTTPS.'));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
-      (error) => reject(new Error(error.code === 1
-        ? 'Location access is blocked in this browser. Allow location for localhost, then try again.'
-        : 'The browser could not find your location. Check device location services or search for your address.')),
-      { enableHighAccuracy: true, maximumAge: 0, timeout: LOCATION_TIMEOUT_MS },
-    );
-  });
+function browserFix(options: PositionOptions): Promise<DevicePosition> {
+  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+    (position) => resolve({
+      lat: position.coords.latitude,
+      lng: position.coords.longitude,
+      accuracy: position.coords.accuracy,
+    }),
+    (error) => reject(error),
+    options,
+  ));
 }
 
-async function nativePosition(): Promise<{ lat: number; lng: number }> {
+async function browserPosition(): Promise<DevicePosition> {
+  if (!navigator.geolocation || !window.isSecureContext) {
+    throw new Error('Browser location needs a secure page and location support. Use localhost or HTTPS.');
+  }
+  let firstError: GeolocationPositionError | undefined;
+  try {
+    // Wi-Fi positioning is often available on laptops even when a fresh GPS fix is not.
+    const quick = await browserFix({ enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 });
+    if (quick.accuracy <= MAX_ADDRESS_ACCURACY_METERS) return quick;
+  } catch (error) {
+    firstError = error as GeolocationPositionError;
+    if (firstError.code === 1) {
+      throw new Error('Location access is blocked in this browser. Allow location for localhost, then try again.');
+    }
+  }
+  try {
+    const precise = await browserFix({ enableHighAccuracy: true, maximumAge: 0, timeout: LOCATION_TIMEOUT_MS });
+    if (precise.accuracy <= MAX_ADDRESS_ACCURACY_METERS) return precise;
+    throw new Error('Your browser location is too approximate to identify a street address. Search for your address instead.');
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Your browser location')) throw error;
+    const code = (error as GeolocationPositionError).code;
+    if (code === 1) throw new Error('Location access is blocked in this browser. Allow location for localhost, then try again.');
+    if (code === 3 || firstError?.code === 3) throw new Error('Location timed out. Turn on device location services or search for your address.');
+    throw new Error('This browser could not provide a location. Check device location services or search for your address.');
+  }
+}
+
+async function nativePosition(): Promise<DevicePosition> {
   const enabled = await Location.hasServicesEnabledAsync();
   if (!enabled) throw new Error('Turn on Location in your phone settings, then try again.');
   const permission = await Location.requestForegroundPermissionsAsync();
   if (!permission.granted) throw new Error('Allow LocalGO to use your location in Android settings, or search for your address.');
+  if (Platform.OS === 'android' && permission.android?.accuracy === 'coarse') {
+    throw new Error('Allow Precise location for LocalGO in Android settings to identify your street address.');
+  }
   const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 100 }).catch(() => null);
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     const current = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => reject(new Error('Location is taking too long. Try again outdoors or search for your address.')), LOCATION_TIMEOUT_MS);
       }),
     ]);
-    return { lat: current.coords.latitude, lng: current.coords.longitude };
+    if (current.coords.accuracy !== null && current.coords.accuracy <= MAX_ADDRESS_ACCURACY_METERS) {
+      return { lat: current.coords.latitude, lng: current.coords.longitude, accuracy: current.coords.accuracy };
+    }
+    throw new Error('Your location is too approximate to identify a street address. Try again outdoors or search for your address.');
   } catch (error) {
-    if (lastKnown) return { lat: lastKnown.coords.latitude, lng: lastKnown.coords.longitude };
+    if (lastKnown) return { lat: lastKnown.coords.latitude, lng: lastKnown.coords.longitude, accuracy: lastKnown.coords.accuracy ?? 100 };
     throw error;
   } finally {
     if (timeout) clearTimeout(timeout);
