@@ -13,6 +13,14 @@ interface Props {
   borderRadius?: number;
   /** Bump for above-the-fold imagery (restaurant heroes); defaults to normal. */
   priority?: 'low' | 'normal' | 'high';
+  /**
+   * `cover` fills the frame (real food photos). `contain` shows the whole
+   * picture on a light plate — for product shots like cans or cut-out pizzas,
+   * which `cover` slices into strips.
+   */
+  fit?: 'cover' | 'contain';
+  /** Breathing room around a `contain` photo, in px. */
+  inset?: number;
 }
 
 /**
@@ -32,6 +40,8 @@ export function RemoteImage({
   iconSize = 24,
   borderRadius = 0,
   priority = 'normal',
+  fit = 'cover',
+  inset,
 }: Props) {
   const { colors } = useTheme();
   const [failed, setFailed] = useState(false);
@@ -40,7 +50,7 @@ export function RemoteImage({
     <View
       style={[
         styles.container,
-        { backgroundColor: colors.gray100, borderRadius },
+        { backgroundColor: fit === 'contain' ? colors.plate : colors.gray100, borderRadius },
         style,
       ]}
     >
@@ -48,8 +58,18 @@ export function RemoteImage({
       {urlString && !failed ? (
         <Image
           source={{ uri: urlString }}
-          style={[StyleSheet.absoluteFill, { borderRadius }]}
-          contentFit="cover"
+          style={
+            fit === 'contain'
+              ? {
+                  position: 'absolute',
+                  top: inset ?? 8,
+                  left: inset ?? 8,
+                  right: inset ?? 8,
+                  bottom: inset ?? 8,
+                }
+              : [StyleSheet.absoluteFill, { borderRadius }]
+          }
+          contentFit={fit}
           cachePolicy="memory-disk"
           priority={priority}
           transition={150}
