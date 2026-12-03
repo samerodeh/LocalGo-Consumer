@@ -1,4 +1,7 @@
 import { create } from 'zustand';
+import { Platform } from 'react-native';
+import * as Linking from 'expo-linking';
+import { parseAuthLink } from '../lib/authDeepLink';
 import type { StoredUser } from '../types';
 import { generateSalt, hashPassword, verifyPassword } from '../lib/hash';
 import {
@@ -9,10 +12,13 @@ import {
   saveUser,
 } from '../lib/storage';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { API_URL } from '../lib/api';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_SECONDS = 30;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+let pendingOAuthCode: string | null = null;
+let pendingOAuthExchange: Promise<boolean> | null = null;
 
 function passwordError(password: string): string | null {
   if (password.length < 8) return 'Password must be at least 8 characters.';
@@ -68,8 +74,10 @@ interface AuthState {
     confirmPassword: string;
   }) => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
+  signInWithProvider: (provider: 'google' | 'apple') => Promise<void>;
+  completeSocialSignIn: (url: string) => Promise<boolean>;
   logout: () => Promise<void>;
-  /** Emails a password-reset link that deep-links back into the app. */
+  /** Requests a LocalGO-owned reset email from the FastAPI backend. */
   requestPasswordReset: (email: string) => Promise<boolean>;
   /** Exchanges the tokens from that deep link for a live (recovery) session,
    *  which the subsequent resetPassword() call updates the password against. */
@@ -278,7 +286,94 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  signInWithProvider: async (provider) => {
+    set({ errorMessage: null });
+    if (!isSupabaseConfigured || !supabase) {
+      set({ errorMessage: `${provider === 'google' ? 'Google' : 'Apple'} sign-in requires LocalGO's account service.` });
+      return;
+    }
+    set({ isLoading: true });
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const settings = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/auth/v1/settings`, {
+          headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '' },
+          signal: controller.signal,
+        });
+        if (settings.ok) {
+          const data = await settings.json() as { external?: Record<string, boolean> };
+          if (data.external?.[provider] === false) {
+            set({ errorMessage: `${provider === 'google' ? 'Google' : 'Apple'} sign-in is not enabled for LocalGO yet.` });
+            return;
+          }
+        }
+      } catch {
+        // Provider itself gives the authoritative result if settings is offline.
+      } finally {
+        clearTimeout(timer);
+      }
+      const redirectTo = Platform.OS === 'web'
+        ? `${window.location.origin}/auth-callback`
+        : 'localgo://auth-callback';
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo, skipBrowserRedirect: true },
+      });
+      if (error || !data.url) throw error ?? new Error('No sign-in URL was returned.');
+      if (Platform.OS === 'web') {
+        window.location.assign(data.url);
+        return;
+      }
+      await Linking.openURL(data.url);
+    } catch {
+      set({ errorMessage: `Could not start ${provider === 'google' ? 'Google' : 'Apple'} sign-in. Please try again.` });
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  completeSocialSignIn: async (url) => {
+    if (!supabase) return false;
+    const { code } = parseAuthLink(url);
+    if (!code) {
+      set({ errorMessage: 'Sign-in link was invalid or expired. Please try again.' });
+      return false;
+    }
+    // Android can deliver the callback through both Expo Router and the auth
+    // browser result. Exchange the one-time PKCE code only once.
+    if (pendingOAuthCode === code && pendingOAuthExchange) return pendingOAuthExchange;
+    pendingOAuthCode = code;
+    pendingOAuthExchange = (async () => {
+      try {
+        const result = await supabase.auth.exchangeCodeForSession(code);
+        if (!result || result.error || !result.data.user) {
+          set({ errorMessage: 'Sign-in link was invalid or expired. Please try again.' });
+          return false;
+        }
+        const user = result.data.user;
+        const meta = user.user_metadata ?? {};
+        const fullName = String(meta.full_name ?? meta.name ?? '').trim();
+        const parts = fullName.split(/\s+/);
+        // OAuth accounts need the same customer profile that email sign-up creates.
+        await supabase.from('customers').upsert({
+          id: user.id,
+          first_name: String(meta.given_name ?? parts[0] ?? ''),
+          last_name: String(meta.family_name ?? parts.slice(1).join(' ')),
+        }, { onConflict: 'id', ignoreDuplicates: true });
+        set({ isLoggedIn: true, currentUser: profileFromSupabaseUser(user), errorMessage: null });
+        return true;
+      } catch {
+        set({ errorMessage: 'Could not finish sign-in. Please try again.' });
+        return false;
+      }
+    })();
+    return pendingOAuthExchange;
+  },
+
   logout: async () => {
+    pendingOAuthCode = null;
+    pendingOAuthExchange = null;
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut();
       // Flip state here too rather than waiting on the onAuthStateChange
@@ -297,21 +392,39 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ errorMessage: 'Please enter a valid email address.' });
       return false;
     }
-    if (!isSupabaseConfigured || !supabase) {
-      set({ errorMessage: "Password reset isn't available in demo mode." });
+    if (!isSupabaseConfigured || !API_URL) {
+      set({ errorMessage: "Password reset requires LocalGO's account service." });
       return false;
     }
 
     set({ isLoading: true });
-    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-      redirectTo: 'localgo://reset-password',
-    });
-    set({ isLoading: false });
-    if (error) {
-      set({ errorMessage: error.message });
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      let response: Response;
+      try {
+        response = await fetch(`${API_URL}/auth/password-reset/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: normalizedEmail }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (response.status !== 202) {
+        set({ errorMessage: response.status === 503
+          ? 'Password reset is temporarily unavailable. Please try later.'
+          : 'Could not send a reset link. Please try again.' });
+        return false;
+      }
+      return true;
+    } catch {
+      set({ errorMessage: 'Could not connect to LocalGO. Check your connection and try again.' });
       return false;
+    } finally {
+      set({ isLoading: false });
     }
-    return true;
   },
 
   beginPasswordRecovery: async (accessToken, refreshToken) => {

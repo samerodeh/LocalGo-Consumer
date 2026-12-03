@@ -80,12 +80,24 @@ SMTP_FROM_NAME = _env("SMTP_FROM_NAME") or "LocalGO"
 # STARTTLS on 587 (the default) vs. implicit TLS on 465.
 SMTP_USE_SSL = _env("SMTP_USE_SSL").lower() in ("1", "true", "yes")
 
+# LocalGO-owned password recovery. The public URL is fixed by deployment
+# configuration, never inferred from a request Host header.
+PASSWORD_RESET_PUBLIC_URL = _env("PASSWORD_RESET_PUBLIC_URL").rstrip("/")
+PASSWORD_RESET_PEPPER = _env("PASSWORD_RESET_PEPPER")
+
 SERVER_CART_ENABLED = _env("SERVER_CART_ENABLED").lower() == "true"
 
 SUPABASE_CONFIGURED = bool(SUPABASE_URL and SUPABASE_ANON_KEY)
 # Every piece must be present: a half-configured mailer would raise inside the
 # status endpoint on every pickup instead of quietly skipping the receipt.
 EMAIL_CONFIGURED = bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD and SMTP_FROM)
+PASSWORD_RESET_CONFIGURED = bool(
+    SUPABASE_CONFIGURED
+    and SUPABASE_SERVICE_ROLE_KEY
+    and EMAIL_CONFIGURED
+    and PASSWORD_RESET_PUBLIC_URL
+    and len(PASSWORD_RESET_PEPPER) >= 32
+)
 GOER_CONFIGURED = bool(GROQ_API_KEY)
 # Checkout needs both halves of the pair: the secret to create the intent, the
 # publishable to let the app's PaymentSheet talk to Stripe directly.

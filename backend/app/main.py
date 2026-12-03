@@ -21,7 +21,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
-from .routers import account, cart, catalog, goer, notify, orders, payments, session
+from .routers import account, cart, catalog, goer, notify, orders, password_reset, payments, session
 
 
 @asynccontextmanager
@@ -67,6 +67,7 @@ app.include_router(goer.router)
 app.include_router(notify.router)
 app.include_router(payments.router)
 app.include_router(account.router)
+app.include_router(password_reset.router)
 app.include_router(cart.router)
 app.include_router(session.router)
 app.include_router(catalog.router)
@@ -84,6 +85,7 @@ def health():
         # reasoning as stripeConfigured: silently-off email is invisible from
         # the outside, and the only symptom is a customer who never got a photo.
         "emailConfigured": config.EMAIL_CONFIGURED,
+        "passwordResetConfigured": config.PASSWORD_RESET_CONFIGURED,
         # Whether real payments are live. False means checkout silently runs in
         # demo mode and takes no money — the single most important thing to be
         # able to check on a deployed instance, and impossible to tell from the

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -26,6 +26,8 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const { requestPasswordReset, isLoading, errorMessage, clearError } = useAuthStore();
+
+  useEffect(() => { clearError(); }, [clearError]);
 
   const handleSubmit = async () => {
     const ok = await requestPasswordReset(email);
@@ -55,15 +57,16 @@ export default function ForgotPasswordScreen() {
                 Check your email
               </DisplayText>
               <Text style={styles.confirmBody}>
-                We sent a password reset link to{'\n'}
-                <Text style={{ fontWeight: '700', color: colors.navy }}>{email.trim()}</Text>.
-                {'\n\n'}Tap the link on this device to set a new password — it'll open the app
-                directly.
+                If a LocalGO account uses{' '}
+                <Text style={{ fontWeight: '700', color: colors.navy }}>{email.trim()}</Text>,
+                a reset link is on its way.
+                {'\n\n'}The link opens a secure LocalGO page, works once, and expires in 20 minutes.
               </Text>
-              <Pressable style={styles.resendLink} onPress={handleSubmit}>
+              <Pressable style={styles.resendLink} onPress={handleSubmit} disabled={isLoading} accessibilityRole="button">
                 <Text style={styles.mutedText}>Didn't get it? </Text>
-                <Text style={styles.accentText}>Resend</Text>
+                <Text style={styles.accentText}>{isLoading ? 'Sending…' : 'Resend link'}</Text>
               </Pressable>
+              {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
             </View>
           ) : (
             <>
@@ -72,8 +75,7 @@ export default function ForgotPasswordScreen() {
                   Reset your password
                 </DisplayText>
                 <Text style={styles.subtitle}>
-                  Enter the email on your account and we'll send you a link to reset your
-                  password.
+                  Enter your account email. We'll send a secure LocalGO link if an account matches.
                 </Text>
               </View>
 

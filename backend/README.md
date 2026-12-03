@@ -12,6 +12,32 @@ executes the cart tool calls a turn comes back with. See "Goer" below.
 
 ## Endpoints
 
+### LocalGO password recovery
+
+`POST /auth/password-reset/request` accepts `{ "email": "…" }` and returns the
+same 202 message for known and unknown accounts. FastAPI generates a random
+single-use token, stores only its digest in Postgres, applies per-email/IP
+limits, and sends a LocalGO-branded link using the configured SMTP sender.
+The link opens `GET /auth/password-reset`, a branded page served by FastAPI;
+`POST /auth/password-reset/complete` consumes the token and updates the
+credential through the server-only Supabase Auth admin API. Tokens expire after
+20 minutes. No service key or reset token is shipped in the Expo bundle.
+
+Before enabling it, apply
+`supabase/migrations/202612030001_localgo_password_reset.sql`, then set
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`,
+`PASSWORD_RESET_PUBLIC_URL` and a stable 32+ character
+`PASSWORD_RESET_PEPPER` in the FastAPI deployment. Use an HTTPS public URL for
+the backend and a sender whose domain you control. `/health` reports
+`passwordResetConfigured`; do not publish a reset-enabled client until it is
+true and a test message arrives. Never put SMTP credentials, the pepper, or
+the Supabase service-role key in `EXPO_PUBLIC_*` variables.
+
+The reset token is consumed before the admin password update. If the Auth
+provider is unavailable at that moment, the user must request a new link.
+Existing Supabase sessions are not revoked by this route; review session
+expiry and forced sign-out policy before production rollout.
+
 | Method | Path                   | Caller   | What it does |
 |--------|------------------------|----------|--------------|
 | GET    | `/health`              | anyone   | Config/liveness probe |

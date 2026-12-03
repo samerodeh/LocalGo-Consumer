@@ -135,6 +135,7 @@ function RootNavigator() {
         {/* Reachable whether signed in or not — the password-reset deep link can
             land here either way (e.g. reset requested while already logged in). */}
         <Stack.Screen name="reset-password" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="auth-callback" options={{ animation: 'none' }} />
       </Stack>
     </>
   );

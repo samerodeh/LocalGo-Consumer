@@ -51,6 +51,9 @@ def hermetic(monkeypatch):
     monkeypatch.setattr(config, "SMTP_HOST", "")
     monkeypatch.setattr(config, "SMTP_USER", "")
     monkeypatch.setattr(config, "SMTP_PASSWORD", "")
+    monkeypatch.setattr(config, "PASSWORD_RESET_CONFIGURED", False)
+    monkeypatch.setattr(config, "PASSWORD_RESET_PUBLIC_URL", "")
+    monkeypatch.setattr(config, "PASSWORD_RESET_PEPPER", "")
     # Belt and braces: even if a stub is forgotten, the key can't authenticate.
     monkeypatch.setattr(stripe, "api_key", "sk_test_never_valid")
 

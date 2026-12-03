@@ -28,7 +28,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const passwordRef = useRef<TextInput>(null);
-  const { login, isLoading, errorMessage, clearError, signUpNotice, clearSignUpNotice } =
+  const { login, signInWithProvider, isLoading, errorMessage, clearError, signUpNotice, clearSignUpNotice } =
     useAuthStore();
 
   const submit = () => {
@@ -134,6 +134,30 @@ export default function LoginScreen() {
 
           <GradientButton title="Sign In" loading={isLoading} onPress={submit} style={styles.cta} />
 
+          <View style={styles.socialSection}>
+            <Text style={styles.socialDivider}>or continue with</Text>
+            <Pressable
+              style={styles.socialButton}
+              onPress={() => void signInWithProvider('google')}
+              disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+            >
+              <Ionicons name="logo-google" size={22} color={colors.navy} />
+              <Text style={styles.socialText}>Continue with Google</Text>
+            </Pressable>
+            <Pressable
+              style={styles.socialButton}
+              onPress={() => void signInWithProvider('apple')}
+              disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Apple"
+            >
+              <Ionicons name="logo-apple" size={24} color={colors.navy} />
+              <Text style={styles.socialText}>Continue with Apple</Text>
+            </Pressable>
+          </View>
+
           <View style={{ flex: 1 }} />
 
           <Pressable
@@ -195,6 +219,20 @@ const makeStyles = (colors: ThemePalette) =>
     forgotLink: { alignSelf: 'flex-end', paddingVertical: space.xs },
     forgotText: { color: colors.navy, fontSize: 14, fontWeight: '700' },
     cta: { marginTop: space.xl },
+    socialSection: { gap: space.sm, marginTop: space.xl },
+    socialDivider: { color: colors.textLight, textAlign: 'center', fontSize: 13, marginBottom: space.xs },
+    socialButton: {
+      height: 52,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.gray200,
+      backgroundColor: colors.white,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: space.sm,
+    },
+    socialText: { color: colors.navy, fontSize: 15, fontWeight: '700' },
     signupLink: {
       flexDirection: 'row',
       justifyContent: 'center',

@@ -19,6 +19,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
         storage: AsyncStorage,
         persistSession: true,
         autoRefreshToken: true,
+        flowType: 'pkce',
         // React Native has no URL to parse OAuth redirects from.
         detectSessionInUrl: false,
       },
