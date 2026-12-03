@@ -96,6 +96,36 @@ def test_new_order_push_does_not_interrupt_an_active_delivery(monkeypatch):
     post.assert_not_awaited()
 
 
+def test_new_order_push_uses_loud_android_channel_and_high_priority(monkeypatch):
+    from app.routers import notify
+    import asyncio
+    import json
+
+    monkeypatch.setattr(notify.config, 'SUPABASE_SERVICE_ROLE_KEY', 'fixture-key')
+    monkeypatch.setattr(notify.client, 'get', AsyncMock(side_effect=[
+        Response(200, [{'id': 'order', 'order_number': '#LG-1', 'item_count': 1, 'order_total': 20}]),
+        Response(200, [{'driver_id': 'driver'}]),
+        Response(200, []),
+        Response(200, [
+            {'user_id': 'driver', 'token': 'android-token', 'platform': 'android'},
+            {'user_id': 'driver', 'token': 'ios-token', 'platform': 'ios'},
+        ]),
+    ]))
+    post = AsyncMock(return_value=Response(200, {'data': []}))
+    monkeypatch.setattr(notify.client, 'post', post)
+
+    response = asyncio.run(notify.send_notification(notify.NotifyBody(orderId='order', kind='new_order')))
+
+    assert json.loads(response.body)['sent'] == 2
+    android, ios = post.await_args.kwargs['json']
+    assert android['to'] == 'android-token'
+    assert android['channelId'] == 'new-orders-v1'
+    assert android['priority'] == 'high'
+    assert ios['to'] == 'ios-token'
+    assert ios['sound'] == 'new_order_alert.wav'
+    assert ios['priority'] == 'high'
+
+
 def test_overlay_outage_does_not_return_misleading_available_orders(monkeypatch):
     monkeypatch.setattr(orders.config, 'SUPABASE_CONFIGURED', True)
     monkeypatch.setattr(orders, '_require_driver', AsyncMock(return_value=('token', 'driver')))
