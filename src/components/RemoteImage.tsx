@@ -21,6 +21,8 @@ interface Props {
   fit?: 'cover' | 'contain';
   /** Breathing room around a `contain` photo, in px. */
   inset?: number;
+  /** No backdrop or edge at all — for transparent cut-outs floating on a coloured surface. */
+  bare?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export function RemoteImage({
   priority = 'normal',
   fit = 'cover',
   inset,
+  bare = false,
 }: Props) {
   const { colors } = useTheme();
   const [failed, setFailed] = useState(false);
@@ -50,14 +53,16 @@ export function RemoteImage({
     <View
       style={[
         styles.container,
-        fit === 'contain'
-          ? {
-              backgroundColor: colors.plate,
-              borderRadius,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: colors.gray200,
-            }
-          : { backgroundColor: colors.gray100, borderRadius },
+        bare
+          ? { backgroundColor: 'transparent', borderRadius }
+          : fit === 'contain'
+            ? {
+                backgroundColor: colors.plate,
+                borderRadius,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.gray200,
+              }
+            : { backgroundColor: colors.gray100, borderRadius },
         style,
       ]}
     >
