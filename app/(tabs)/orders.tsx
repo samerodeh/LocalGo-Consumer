@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { elevation, radius, space } from '../../src/theme/theme';
@@ -45,6 +45,10 @@ export default function OrdersScreen() {
   const orders = useOrdersStore((s) => s.orders);
   const syncDeliveryStatus = useOrdersStore((s) => s.syncDeliveryStatus);
   const [refreshing, setRefreshing] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    void syncDeliveryStatus();
+  }, [syncDeliveryStatus]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
