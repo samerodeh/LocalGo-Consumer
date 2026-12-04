@@ -35,6 +35,8 @@ interface OrderRow {
   accepted_by: string | null;
   accepted_at: string | null;
   delivery_status: string | null;
+  pickup_photo_url: string | null;
+  dropoff_photo_url: string | null;
 }
 
 function toItem(row: OrderRow): OrderTrackingItem | null {
@@ -78,6 +80,8 @@ export function useOrderTracking(): {
     useOrdersStore.getState().updateFromServer(item.id, {
       orderNumber: item.orderNumber,
       deliveryStatus: item.deliveryStatus,
+      pickupPhotoURL: row.pickup_photo_url,
+      dropoffPhotoURL: row.dropoff_photo_url,
     });
 
     if (dismissedRef.current.has(item.id)) return;
@@ -110,7 +114,7 @@ export function useOrderTracking(): {
       const since = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
       const { data } = await sb
         .from('orders')
-        .select('id, order_number, eta_minutes, accepted_by, accepted_at, delivery_status')
+        .select('id, order_number, eta_minutes, accepted_by, accepted_at, delivery_status, pickup_photo_url, dropoff_photo_url')
         .eq('customer_id', uid)
         .not('accepted_by', 'is', null)
         .neq('delivery_status', 'delivered')

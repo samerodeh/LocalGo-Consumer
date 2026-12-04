@@ -13,6 +13,8 @@ without stalling the event loop.
 
 import asyncio
 import smtplib
+import ssl
+from html import escape
 from email.message import EmailMessage
 from email.utils import formataddr
 from typing import Any
@@ -58,6 +60,10 @@ async def _fetch_photo(url: str) -> tuple[bytes, str] | None:
     The `order-photos` bucket is public, so no auth is needed. Returns None on
     any failure — the email still goes out, just with a link instead.
     """
+    allowed_prefix = f"{config.SUPABASE_URL}/storage/v1/object/public/order-photos/"
+    if not url.startswith(allowed_prefix):
+        print("[mailer] ignored photo outside LocalGO storage")
+        return None
     try:
         res = await client.get(url, timeout=20.0)
     except httpx.HTTPError as exc:
@@ -76,19 +82,20 @@ async def _fetch_photo(url: str) -> tuple[bytes, str] | None:
 def _send(message: EmailMessage) -> None:
     """Blocking SMTP send. Runs on a worker thread via asyncio.to_thread."""
     if config.SMTP_USE_SSL:
-        with smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, timeout=20) as smtp:
+        with smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, timeout=20,
+                              context=ssl.create_default_context()) as smtp:
             smtp.login(config.SMTP_USER, config.SMTP_PASSWORD)
             smtp.send_message(message)
         return
     with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=20) as smtp:
-        smtp.starttls()
+        smtp.starttls(context=ssl.create_default_context())
         smtp.login(config.SMTP_USER, config.SMTP_PASSWORD)
         smtp.send_message(message)
 
 
 def _body_html(order: dict[str, Any], photo_url: str | None, attached: bool) -> str:
-    number = order.get("order_number") or "your order"
-    restaurant = order.get("restaurant_name") or "the restaurant"
+    number = escape(str(order.get("order_number") or "your order"))
+    restaurant = escape(str(order.get("restaurant_name") or "the restaurant"))
     eta = order.get("eta_minutes")
     eta_line = (
         f"<p style='margin:0 0 18px;color:#64748B;font-size:15px'>"
@@ -98,7 +105,7 @@ def _body_html(order: dict[str, Any], photo_url: str | None, attached: bool) -> 
     )
     # cid: only resolves when the bytes actually rode along; otherwise point the
     # <img> straight at the public bucket URL so the mail still shows a photo.
-    img_src = "cid:pickupphoto" if attached else (photo_url or "")
+    img_src = "cid:pickupphoto" if attached else escape(photo_url or "", quote=True)
     photo_block = (
         f"<img src='{img_src}' alt='Your order at pickup' "
         f"style='width:100%;max-width:520px;border-radius:12px;display:block' />"
@@ -138,6 +145,10 @@ async def send_pickup_photo_email(
     if not config.EMAIL_CONFIGURED:
         return False
 
+    allowed_prefix = f"{config.SUPABASE_URL}/storage/v1/object/public/order-photos/{order.get('id')}/"
+    if photo_url and not photo_url.startswith(allowed_prefix):
+        photo_url = None
+
     photo = await _fetch_photo(photo_url) if photo_url else None
 
     message = EmailMessage()
@@ -166,5 +177,57 @@ async def send_pickup_photo_email(
         await asyncio.to_thread(_send, message)
     except Exception as exc:  # noqa: BLE001 — never let mail break a delivery
         print(f"[mailer] send failed: {type(exc).__name__}: {exc}")
+        return False
+    return True
+
+
+async def send_delivery_progress_email(
+    to_email: str, order: dict[str, Any], status: str, photo_url: str | None = None,
+) -> bool:
+    """Email the approach alert or delivery receipt with its proof photo."""
+    if not config.EMAIL_CONFIGURED or status not in ("nearby", "delivered"):
+        return False
+
+    allowed_prefix = f"{config.SUPABASE_URL}/storage/v1/object/public/order-photos/{order.get('id')}/"
+    if photo_url and not photo_url.startswith(allowed_prefix):
+        photo_url = None
+
+    number = escape(str(order.get("order_number") or "your order"))
+    if status == "nearby":
+        subject = f"Your LocalGO driver is approaching — {number}"
+        heading = "Your driver is almost there"
+        message = "Your driver is about 400 m from the drop-off spot. Please get ready to collect your order."
+    else:
+        subject = f"Your LocalGO order {number} has been delivered"
+        heading = "Your order has been delivered"
+        message = "Your driver dropped off your order. The delivery photo is below and in your LocalGO order details."
+
+    photo = await _fetch_photo(photo_url) if status == "delivered" and photo_url else None
+    image = "<img src='cid:deliveryphoto' alt='Delivery proof' style='width:100%;max-width:520px;border-radius:12px'>" if photo else (
+        f"<a href='{escape(photo_url, quote=True)}'>View the delivery photo</a>" if photo_url else ""
+    )
+    message_obj = EmailMessage()
+    message_obj["Subject"] = subject
+    message_obj["From"] = formataddr((config.SMTP_FROM_NAME, config.SMTP_FROM))
+    message_obj["To"] = to_email
+    message_obj.set_content(f"{heading}. {message} Track {number} in the LocalGO app.")
+    message_obj.add_alternative(
+        f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px'>"
+        f"<p style='color:#F97316;font-weight:700'>LocalGO</p>"
+        f"<h1 style='color:#0F172A'>{escape(heading)}</h1>"
+        f"<p>{escape(message)}</p><p>Order {number}</p>{image}"
+        f"<p>Track every step in your LocalGO order details.</p></div>",
+        subtype="html",
+    )
+    if photo:
+        data, subtype = photo
+        message_obj.get_payload()[-1].add_related(
+            data, maintype="image", subtype=subtype, cid="<deliveryphoto>",
+            filename="localgo-delivery-photo.jpg",
+        )
+    try:
+        await asyncio.to_thread(_send, message_obj)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[mailer] progress email failed: {type(exc).__name__}: {exc}")
         return False
     return True

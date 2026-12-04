@@ -136,6 +136,8 @@ export interface OrderRecord {
   deliveryStatus: DeliveryStatus | null;
   /** The photo the driver took of this order at pickup, if they've got there. */
   pickupPhotoURL: string | null;
+  /** Proof photo taken at the customer's drop-off spot. */
+  dropoffPhotoURL: string | null;
   currency: string;
   subtotalCents: number;
   deliveryFeeCents: number;

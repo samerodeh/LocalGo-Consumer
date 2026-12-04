@@ -47,6 +47,12 @@ const STEPS: {
     detail: 'Your driver has arrived at your drop-off spot.',
     icon: 'home-outline',
   },
+  {
+    key: 'delivered',
+    label: 'Delivered',
+    detail: 'Your order has been dropped off. See the delivery photo below.',
+    icon: 'checkmark-circle-outline',
+  },
 ];
 
 const STEP_INDEX: Record<DeliveryStatus, number> = {
@@ -55,9 +61,7 @@ const STEP_INDEX: Record<DeliveryStatus, number> = {
   picked_up: 1,
   nearby: 2,
   arrived: 3,
-  // Delivered completes the last step rather than adding a fifth — by then the
-  // customer has the food.
-  delivered: 3,
+  delivered: 4,
 };
 
 /**
@@ -137,6 +141,14 @@ export default function OrderDetailScreen() {
             <Text style={styles.photoHint}>
               Your driver took this when they collected your order. We emailed you a copy.
             </Text>
+          </View>
+        ) : null}
+
+        {order.dropoffPhotoURL ? (
+          <View style={styles.photoCard}>
+            <Text style={styles.photoLabel}>Your order at drop-off</Text>
+            <Image source={{ uri: order.dropoffPhotoURL }} style={styles.photo} resizeMode="cover" />
+            <Text style={styles.photoHint}>Your driver took this photo when they delivered your order.</Text>
           </View>
         ) : null}
 

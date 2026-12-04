@@ -15,7 +15,7 @@ import asyncio
 import pytest
 
 from app import config, mailer
-from app.mailer import send_pickup_photo_email
+from app.mailer import send_delivery_progress_email, send_pickup_photo_email
 
 ORDER = {
     "id": "e0e1c0de-0000-4000-8000-000000000001",
@@ -23,7 +23,7 @@ ORDER = {
     "restaurant_name": "Al Taib",
     "eta_minutes": 45,
 }
-PHOTO_URL = "https://cdn.example/order-photos/x/pickup-1.jpg"
+PHOTO_URL = "https://supabase.example/storage/v1/object/public/order-photos/e0e1c0de-0000-4000-8000-000000000001/pickup-1.jpg"
 
 
 class Res:
@@ -38,6 +38,7 @@ class Res:
 
 @pytest.fixture
 def email_on(monkeypatch):
+    monkeypatch.setattr(config, "SUPABASE_URL", "https://supabase.example")
     monkeypatch.setattr(config, "EMAIL_CONFIGURED", True)
     monkeypatch.setattr(config, "SMTP_HOST", "smtp.example")
     monkeypatch.setattr(config, "SMTP_PORT", 587)
@@ -147,3 +148,18 @@ def test_customer_email_needs_the_service_role_key(monkeypatch):
 
     monkeypatch.setattr(mailer, "client", Exploding())
     assert asyncio.run(mailer.customer_email("c0000000-0000-4000-8000-000000000009")) is None
+
+
+def test_approach_email_has_no_photo(email_on, sent):
+    assert asyncio.run(send_delivery_progress_email("c@example.com", ORDER, "nearby"))
+    assert "approaching" in sent[0]["Subject"].lower()
+    assert "400 m" in sent[0].get_body(preferencelist=("html",)).get_content()
+    assert not [part for part in sent[0].walk() if part.get_content_maintype() == "image"]
+
+
+def test_delivered_email_attaches_photo(email_on, sent, photo_ok):
+    assert asyncio.run(send_delivery_progress_email("c@example.com", ORDER, "delivered", PHOTO_URL))
+    assert "delivered" in sent[0]["Subject"].lower()
+    images = [part for part in sent[0].walk() if part.get_content_maintype() == "image"]
+    assert len(images) == 1
+    assert images[0].get_payload(decode=True) == b"\xff\xd8\xff-jpeg-bytes"

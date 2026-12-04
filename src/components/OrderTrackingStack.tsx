@@ -20,6 +20,7 @@ const STEPS: { key: DeliveryStatus; label: string; icon: keyof typeof Ionicons.g
   { key: 'picked_up', label: 'Picked up', icon: 'bicycle' },
   { key: 'nearby', label: 'Nearby', icon: 'navigate' },
   { key: 'arrived', label: 'At your door', icon: 'home' },
+  { key: 'delivered', label: 'Delivered', icon: 'checkmark-circle' },
 ];
 
 const STEP_INDEX: Record<DeliveryStatus, number> = {
@@ -28,9 +29,7 @@ const STEP_INDEX: Record<DeliveryStatus, number> = {
   picked_up: 1,
   nearby: 2,
   arrived: 3,
-  // Delivered completes the last step rather than adding a fifth: by the time
-  // the driver marks it, the customer has the food in their hands.
-  delivered: 3,
+  delivered: 4,
 };
 
 function headline(status: DeliveryStatus): string {
@@ -144,6 +143,14 @@ export function OrderTrackingStack({
               height={46}
               onPress={() => router.push({ pathname: '/chat', params: { orderId: order.id } })}
             />
+            <Pressable
+              onPress={() => router.push({ pathname: '/order/[id]', params: { id: order.id } })}
+              accessibilityRole="button"
+              accessibilityLabel="Show order details"
+              style={{ alignItems: 'center', padding: 10 }}
+            >
+              <Text style={{ color: colors.orange, fontWeight: '700' }}>Show details</Text>
+            </Pressable>
           </View>
         );
       })}

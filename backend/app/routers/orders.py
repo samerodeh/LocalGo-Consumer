@@ -9,9 +9,9 @@ key. NOTE: the insert deliberately never chains a RETURNING/select — the anon
 role has INSERT but no SELECT on `orders`, and PostgREST would reject the
 whole statement (42501) otherwise; ids are generated here instead.
 
-Driver side: every endpoint forwards the driver's own Supabase Auth JWT to
-PostgREST, so the schema's RLS policies (broadcast read, atomic claim,
-own-overlay writes) apply exactly as before.
+Driver side: every endpoint forwards the driver's Supabase Auth JWT to
+PostgREST. Security-definer database functions validate approval, assignment,
+transitions, and proof photos while atomically updating the shared order.
 """
 
 import math
@@ -25,7 +25,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import config
-from ..mailer import customer_email, send_pickup_photo_email
+from ..mailer import customer_email, send_delivery_progress_email, send_pickup_photo_email
 from ..postgrest import REST_URL, bearer_from, client, headers, jwt_sub
 from .notify import NotifyBody, send_notification
 from ..auth import require_customer
@@ -305,44 +305,23 @@ async def order_feed(authorization: str | None = Header(default=None)):
     return {"orders": [_map_row(r, overlay.get(r["id"])) for r in orders_res.json()]}
 
 
-async def _upsert_overlay(bearer: str, driver_id: str, order_id: str, status: str, now: str) -> None:
-    res = await client.post(
-        f"{REST_URL}/driver_orders",
-        headers=headers(bearer, prefer="resolution=merge-duplicates,return=minimal"),
-        params={"on_conflict": "driver_id,order_id"},
-        json={"driver_id": driver_id, "order_id": order_id, "status": status, "updated_at": now},
-    )
-    if res.status_code not in (200, 201, 204):
-        print(f"[orders] driver_orders upsert failed {res.status_code} {res.text[:300]}")
-        raise HTTPException(502, "Could not save the order status")
-
-
 @router.post("/orders/{order_id}/accept")
 async def accept_order(order_id: str, authorization: str | None = Header(default=None)):
     """Atomic claim: stamps accepted_by only while the order is unclaimed.
     Losing the race returns 409 so the app can drop the card locally."""
     _require_supabase()
-    bearer, driver_id = _require_driver(authorization)
-    now = datetime.now(timezone.utc).isoformat()
-
-    res = await client.patch(
-        f"{REST_URL}/orders",
-        headers=headers(bearer, prefer="return=representation"),
-        params={"id": f"eq.{order_id}", "accepted_by": "is.null"},
-        json={
-            "accepted_by": driver_id,
-            "accepted_at": now,
-            "eta_minutes": ETA_MINUTES,
-            "delivery_status": "accepted",
-        },
+    bearer, _ = _require_driver(authorization)
+    res = await client.post(
+        f"{REST_URL}/rpc/driver_accept_offer",
+        headers=headers(bearer),
+        json={"p_order_id": order_id},
     )
-    if res.status_code not in (200, 201):
+    if res.status_code != 200:
         print(f"[orders] claim failed {res.status_code} {res.text[:300]}")
         raise HTTPException(502, "Could not claim the order")
-    if not res.json():
-        raise HTTPException(409, "Another driver already took this order")
-
-    await _upsert_overlay(bearer, driver_id, order_id, "accepted", now)
+    claim = res.json()
+    if not claim:
+        raise HTTPException(409, "Order unavailable or driver has an active delivery")
 
     # Let the customer know — unlocks their "Chat with driver" button.
     try:
@@ -350,7 +329,7 @@ async def accept_order(order_id: str, authorization: str | None = Header(default
     except Exception as exc:  # noqa: BLE001
         print(f"[orders] order_accepted notify failed: {exc}")
 
-    return {"ok": True, "etaMinutes": ETA_MINUTES, "acceptedAt": now}
+    return {"ok": True, "etaMinutes": ETA_MINUTES, "acceptedAt": claim.get("acceptedAt")}
 
 
 class StatusBody(BaseModel):
@@ -359,6 +338,7 @@ class StatusBody(BaseModel):
     # the customer's location. Optional so the statuses without a camera step
     # ('accepted'/'nearby'/'arrived'/'declined') can omit it.
     photo_url: str | None = None
+    verified_items: list[int] | None = None
 
 
 # Which customer-facing push fires for each driver status change. Membership in
@@ -373,47 +353,8 @@ _STATUS_NOTIFY = {
     "delivered": "order_delivered",
 }
 
-# The column stamped with `now` for each milestone, so the customer's history
-# can show when each beat happened rather than just where the order got to.
-_STATUS_TIMESTAMP = {
-    "picked_up": "picked_up_at",
-    "nearby": "nearby_at",
-    "arrived": "arrived_at",
-    "delivered": "delivered_at",
-}
-
-# Which photo column a proof shot belongs in. Only the two ends of the trip
-# have a camera step; nearby/arrived are one-tap.
-_STATUS_PHOTO_COLUMN = {"picked_up": "pickup_photo_url", "delivered": "dropoff_photo_url"}
-
-
-async def _mirror_status_to_order(
-    order_id: str, status: str, now: str, photo_url: str | None
-) -> None:
-    """Copy a driver's progress onto the shared orders row (service role, so it
-    lands regardless of the driver's own RLS) — this is what the customer, who
-    can't read driver_orders, actually subscribes to."""
-    if not config.SUPABASE_SERVICE_ROLE_KEY:
-        return
-    patch: dict[str, Any] = {"delivery_status": status}
-    stamp = _STATUS_TIMESTAMP.get(status)
-    if stamp:
-        patch[stamp] = now
-    photo_column = _STATUS_PHOTO_COLUMN.get(status)
-    if photo_column and photo_url:
-        patch[photo_column] = photo_url
-    res = await client.patch(
-        f"{REST_URL}/orders",
-        headers=headers(service=True, prefer="return=minimal"),
-        params={"id": f"eq.{order_id}"},
-        json=patch,
-    )
-    if res.status_code not in (200, 204):
-        print(f"[orders] status mirror failed {res.status_code} {res.text[:300]}")
-
-
-async def _email_pickup_photo(order_id: str) -> None:
-    """Mail the customer the photo their driver just took of the order.
+async def _email_progress(order_id: str, status: str) -> None:
+    """Mail the customer the pickup, approach, or delivery progress.
 
     Runs only at pickup, and only with both mail and the service-role key
     configured. Reads the order back with the service role because the photo URL
@@ -428,13 +369,13 @@ async def _email_pickup_photo(order_id: str) -> None:
         headers=headers(service=True),
         params={
             "id": f"eq.{order_id}",
-            "select": "id,order_number,restaurant_name,customer_id,eta_minutes,pickup_photo_url",
+            "select": "id,order_number,restaurant_name,customer_id,eta_minutes,pickup_photo_url,dropoff_photo_url",
             "limit": "1",
         },
     )
     rows = res.json() if res.status_code == 200 else []
     if not rows:
-        print(f"[orders] pickup email skipped: order {order_id} not readable")
+        print(f"[orders] progress email skipped: order {order_id} not readable")
         return
     order = rows[0]
     if not order.get("customer_id"):
@@ -442,10 +383,16 @@ async def _email_pickup_photo(order_id: str) -> None:
 
     to_email = await customer_email(order["customer_id"])
     if not to_email:
-        print(f"[orders] pickup email skipped: no address for order {order_id}")
+        print(f"[orders] progress email skipped: no address for order {order_id}")
         return
 
-    await send_pickup_photo_email(to_email, order, order.get("pickup_photo_url"))
+    if status == "picked_up":
+        await send_pickup_photo_email(to_email, order, order.get("pickup_photo_url"))
+    else:
+        await send_delivery_progress_email(
+            to_email, order, status,
+            order.get("dropoff_photo_url") if status == "delivered" else None,
+        )
 
 
 @router.post("/orders/{order_id}/status")
@@ -455,37 +402,54 @@ async def update_status(
     authorization: str | None = Header(default=None),
 ):
     """Everything except the accept-claim (decline / picked_up / nearby /
-    arrived / delivered). Writes the driver's private overlay row, mirrors
-    forward progress onto the shared orders row so the customer can follow it,
-    and pushes the customer the milestone notification for that step.
+    arrived / delivered). The database function atomically updates the driver
+    overlay and customer-visible order after validating the transition.
 
     The four customer-visible milestones are one narrative — 'picked up' →
     'almost there' → 'here' → 'delivered' — so they all take the same path;
     only 'declined' stays private to the driver."""
     _require_supabase()
-    bearer, driver_id = _require_driver(authorization)
-    now = datetime.now(timezone.utc).isoformat()
-    await _upsert_overlay(bearer, driver_id, order_id, body.status, now)
+    bearer, _ = _require_driver(authorization)
+    if body.status == "declined":
+        res = await client.post(
+            f"{REST_URL}/rpc/driver_decline_offer",
+            headers=headers(bearer),
+            json={"p_order_id": order_id},
+        )
+        if res.status_code != 200 or not res.json():
+            raise HTTPException(409, "This delivery is no longer available")
+        return {"ok": True}
+
+    res = await client.post(
+        f"{REST_URL}/rpc/driver_update_status",
+        headers=headers(bearer),
+        json={"p_order_id": order_id, "p_status": body.status,
+              "p_photo_url": body.photo_url, "p_verified_items": body.verified_items},
+    )
+    if res.status_code != 200:
+        print(f"[orders] progress failed {res.status_code} {res.text[:300]}")
+        raise HTTPException(409 if res.status_code in (400, 403) else 502,
+                            "Could not advance this delivery")
+    result = res.json()
 
     kind = _STATUS_NOTIFY.get(body.status)
-    if kind:
-        await _mirror_status_to_order(order_id, body.status, now, body.photo_url)
+    if kind and result.get("changed"):
         try:
             await send_notification(NotifyBody(orderId=order_id, kind=kind))  # type: ignore[arg-type]
         except Exception as exc:  # noqa: BLE001
             print(f"[orders] {kind} notify failed: {exc}")
 
-        # Pickup also mails the customer the photo the driver just took. Runs
-        # after the mirror so the URL is already on the row, and is best-effort
+        # Milestones also mail the customer. Runs after the database commit,
+        # so the URL is already on the row, and is best-effort
         # for the same reason the push is: a mail relay being down must never
         # leave a driver unable to advance a delivery they've already made.
-        if body.status == "picked_up":
+        if body.status in ("picked_up", "nearby", "delivered"):
             try:
-                await _email_pickup_photo(order_id)
+                await _email_progress(order_id, body.status)
             except Exception as exc:  # noqa: BLE001
-                print(f"[orders] pickup email failed: {exc}")
+                print(f"[orders] progress email failed: {exc}")
 
-    return {"ok": True, "updatedAt": now}
+    return {"ok": True, "updatedAt": result.get("updatedAt")}
 
 
 @router.get("/orders/history")

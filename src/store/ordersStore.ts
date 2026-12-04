@@ -55,6 +55,7 @@ export interface ServerOrderPatch {
   orderNumber?: string | null;
   deliveryStatus?: DeliveryStatus | null;
   pickupPhotoURL?: string | null;
+  dropoffPhotoURL?: string | null;
 }
 
 function deriveRecent(orders: OrderRecord[]): Restaurant[] {
@@ -80,6 +81,7 @@ function migrate(order: OrderRecord): OrderRecord {
     orderNumber: order.orderNumber ?? null,
     deliveryStatus: order.deliveryStatus ?? null,
     pickupPhotoURL: order.pickupPhotoURL ?? null,
+    dropoffPhotoURL: order.dropoffPhotoURL ?? null,
   };
 }
 
@@ -137,6 +139,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
       orderNumber,
       deliveryStatus: null,
       pickupPhotoURL: null,
+      dropoffPhotoURL: null,
       currency: 'cad',
       subtotalCents: cents(subtotal),
       deliveryFeeCents: cents(deliveryFee),
@@ -178,7 +181,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     // lookup — no join table, no matching on payment intent.
     const { data, error } = await supabase
       .from('orders')
-      .select('id, order_number, delivery_status, pickup_photo_url')
+      .select('id, order_number, delivery_status, pickup_photo_url, dropoff_photo_url')
       .in(
         'id',
         recent.map((o) => o.id),
@@ -194,6 +197,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
         orderNumber: row.order_number as string | null,
         deliveryStatus: row.delivery_status as DeliveryStatus | null,
         pickupPhotoURL: row.pickup_photo_url as string | null,
+        dropoffPhotoURL: row.dropoff_photo_url as string | null,
       });
       if (next !== order) changed = true;
       return next;
@@ -238,10 +242,12 @@ function merge(order: OrderRecord, patch: ServerOrderPatch): OrderRecord {
     orderNumber: patch.orderNumber ?? order.orderNumber,
     deliveryStatus: patch.deliveryStatus ?? order.deliveryStatus,
     pickupPhotoURL: patch.pickupPhotoURL ?? order.pickupPhotoURL,
+    dropoffPhotoURL: patch.dropoffPhotoURL ?? order.dropoffPhotoURL,
   };
   const same =
     next.orderNumber === order.orderNumber &&
     next.deliveryStatus === order.deliveryStatus &&
-    next.pickupPhotoURL === order.pickupPhotoURL;
+    next.pickupPhotoURL === order.pickupPhotoURL &&
+    next.dropoffPhotoURL === order.dropoffPhotoURL;
   return same ? order : next;
 }
