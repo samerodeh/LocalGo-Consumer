@@ -12,6 +12,7 @@ import { useFonts } from 'expo-font';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeContext';
 import { useAuthStore } from '../src/store/authStore';
 import { useOrdersStore } from '../src/store/ordersStore';
+import { useOrderTracking } from '../src/store/useOrderTracking';
 import { useAddressStore } from '../src/store/addressStore';
 import { usePaymentStore } from '../src/store/paymentStore';
 // Goer chatbot disabled for now.
@@ -31,6 +32,8 @@ function RootNavigator() {
   const beginPasswordRecovery = useAuthStore((s) => s.beginPasswordRecovery);
   const configureOrders = useOrdersStore((s) => s.configure);
   const syncDeliveryStatus = useOrdersStore((s) => s.syncDeliveryStatus);
+  // Keep order history and the open detail screen in sync on every tab.
+  useOrderTracking();
   const configureAddresses = useAddressStore((s) => s.configure);
   const configureCards = usePaymentStore((s) => s.configure);
   const configureCart = useCartStore((s) => s.configure);

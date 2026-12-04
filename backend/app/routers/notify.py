@@ -4,15 +4,18 @@ Supabase edge function. Recipients are ALWAYS derived server-side from the
 the caller only says WHAT happened (orderId + kind [+ senderId for messages]);
 this endpoint decides WHO gets notified and fetches their device token(s)."""
 
-from typing import Literal
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .. import config
+from ..auth import CustomerSession, require_customer
 from ..postgrest import REST_URL, client, headers
+from ..rate_limit import rate_limited
 
 router = APIRouter()
 
@@ -180,5 +183,45 @@ async def send_notification(body: NotifyBody) -> JSONResponse:
 
 
 @router.post("/notify")
-async def notify(body: NotifyBody):
-    return await send_notification(body)
+async def notify(body: NotifyBody, session: Annotated[CustomerSession, Depends(require_customer)]):
+    # Progress and new-order alerts are emitted only by the server after a
+    # committed transition. The public route is for a saved chat message.
+    if body.kind != "new_message":
+        raise HTTPException(403, "Only chat notifications can be requested here")
+    if not config.SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(503, "Notifications are not configured")
+    uid = str(session.user_id)
+    if body.senderId != uid:
+        raise HTTPException(403, "The sender does not match your session")
+    if rate_limited(f"notify:message:{uid}:{body.orderId}"):
+        raise HTTPException(429, "Too many message notifications")
+
+    admin = headers(service=True)
+    order_res = await client.get(
+        f"{REST_URL}/orders", headers=admin,
+        params={"id": f"eq.{body.orderId}", "select": "customer_id,accepted_by", "limit": "1"},
+    )
+    if order_res.status_code != 200:
+        raise HTTPException(503, "Could not verify this order")
+    rows = order_res.json()
+    if not rows or uid not in (rows[0].get("customer_id"), rows[0].get("accepted_by")):
+        raise HTTPException(403, "You are not a participant in this order")
+
+    # Never send caller-supplied preview text: only notify for a message that
+    # this participant actually saved to the order's chat.
+    since = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat()
+    message_res = await client.get(
+        f"{REST_URL}/messages", headers=admin,
+        params={"order_id": f"eq.{body.orderId}", "sender_id": f"eq.{uid}",
+                "created_at": f"gte.{since}", "select": "body",
+                "order": "created_at.desc", "limit": "1"},
+    )
+    if message_res.status_code != 200:
+        raise HTTPException(503, "Could not verify this message")
+    messages = message_res.json()
+    if not messages:
+        raise HTTPException(409, "Send a message before notifying the recipient")
+    return await send_notification(NotifyBody(
+        orderId=body.orderId, kind="new_message", senderId=uid,
+        preview=messages[0].get("body") or "You have a new message.",
+    ))

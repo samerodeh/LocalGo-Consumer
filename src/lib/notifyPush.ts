@@ -3,6 +3,7 @@
 // server-side from the order row — this call only says what happened. Never
 // throws or blocks its caller, same convention as dispatch.ts.
 import { API_URL, isBackendConfigured } from './api';
+import { supabase } from './supabase';
 
 /** Every kind the backend can send. The app only ever *sends* 'new_message'
  *  (from chatStore); the rest arrive as pushes and are listed here so the tap
@@ -31,12 +32,15 @@ export async function notifyPush(
   kind: NotifyKind,
   extra?: { senderId?: string; preview?: string },
 ): Promise<void> {
-  if (!isBackendConfigured || !API_URL) return;
+  if (!isBackendConfigured || !API_URL || !supabase) return;
 
   try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
     await fetch(`${API_URL}/notify`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ orderId, kind, ...extra }),
     });
   } catch (err) {
