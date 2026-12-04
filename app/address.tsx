@@ -10,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -104,6 +104,7 @@ async function nativePosition(): Promise<DevicePosition> {
 
 export default function AddressScreen() {
   const router = useRouter();
+  const { add } = useLocalSearchParams<{ add?: string }>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const addresses = useAddressStore((s) => s.allAddresses);
@@ -112,7 +113,7 @@ export default function AddressScreen() {
   const save = useAddressStore((s) => s.save);
   const remove = useAddressStore((s) => s.remove);
 
-  const [adding, setAdding] = useState(addresses.length === 0);
+  const [adding, setAdding] = useState(add === '1' || addresses.length === 0);
   const [addressLine, setAddressLine] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [apartmentSuite, setApartmentSuite] = useState('');

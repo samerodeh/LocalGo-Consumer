@@ -20,7 +20,7 @@ import { useAddressStore } from '../../src/store/addressStore';
 import { useAuthStore } from '../../src/store/authStore';
 import { serverCartEnabled } from '../../src/lib/serverCart';
 import { placeOrder } from '../../src/lib/placeOrder';
-import { deliveryLocationProblem, isValidDeliveryLocation } from '../../src/lib/deliveryLocation';
+import { isValidDeliveryLocation } from '../../src/lib/deliveryLocation';
 // Goer chatbot disabled for now.
 // import { GoerFab } from '../../src/components/goer/GoerFab';
 
@@ -60,6 +60,7 @@ export default function CartScreen() {
 
   const total = round2(subtotal + deliveryFee + tip);
   const hasValidLocation = isValidDeliveryLocation(defaultAddress);
+  const openAddressForm = () => router.push({ pathname: '/address', params: { add: '1' } });
 
   // Checkout is gated on a verified delivery location: no valid address, no
   // confirm dialog — the user is routed to the Address screen instead.
@@ -72,15 +73,8 @@ export default function CartScreen() {
       );
       return;
     }
-    if (!hasValidLocation) {
-      Alert.alert(
-        'Delivery address needed',
-        deliveryLocationProblem(defaultAddress) ?? 'Please add a delivery address.',
-        [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Add address', onPress: () => router.push('/address') },
-        ],
-      );
+    if (!isValidDeliveryLocation(useAddressStore.getState().defaultAddress)) {
+      openAddressForm();
       return;
     }
     setConfirmVisible(true);
@@ -88,6 +82,11 @@ export default function CartScreen() {
 
   const submitOrder = async () => {
     if (lines.length === 0 || processing) return;
+    const deliveryAddress = useAddressStore.getState().defaultAddress;
+    if (!isValidDeliveryLocation(deliveryAddress)) {
+      openAddressForm();
+      return;
+    }
     setProcessing(true);
 
     const result = await placeOrder({
@@ -97,7 +96,7 @@ export default function CartScreen() {
       tip,
       total,
       restaurantID: cartRestaurantID,
-      deliveryAddress: defaultAddress,
+      deliveryAddress,
       customer: currentUser,
       cartRevision: cartRevision ?? undefined,
     });
