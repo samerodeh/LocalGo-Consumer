@@ -1,34 +1,27 @@
 # LocalGO sign-in and recovery setup
 
-The app has working Google and Apple button handlers, a PKCE callback route,
+The app has a Google sign-in button and PKCE callback route,
 and a FastAPI-owned password reset flow. Provider credentials and SMTP secrets
 belong in dashboards or server environment settings, never in this repository.
 
-## Google and Apple
+## Google
 
-The connected Supabase project currently reports `google: false` and
-`apple: false` at `/auth/v1/settings`. Enable each provider under **Supabase →
-Authentication → Providers** using the LocalGO credentials you already have.
+The connected Supabase project reports `google: true` at `/auth/v1/settings`.
+Google is enabled under **Supabase → Authentication → Providers**.
 
-For **Google**, create/use a Google Cloud OAuth **Web application** client.
+Use a Google Cloud OAuth **Web application** client.
 Register this provider callback with Google:
 
 `https://sxednzdbbfjxdvezmouf.supabase.co/auth/v1/callback`
 
 Place its Client ID and Client Secret in Supabase's Google provider settings.
 
-For **Apple**, use a Services ID, Team ID, Key ID, and signing key from Apple
-Developer. Set the website domain to `sxednzdbbfjxdvezmouf.supabase.co` and
-the return URL to the same `/auth/v1/callback` URL above. Put the Apple details
-in Supabase's Apple provider settings. Keep the signing key private and plan
-for Apple's required client-secret rotation.
-
 In **Supabase → Authentication → URL Configuration**, allow the app callback
 `localgo://auth-callback`. For web testing, also allow
 `http://localhost:19006/auth-callback`; add the exact production web callback
 when one exists. The app requests a PKCE code, exchanges it using the same
-Supabase client, and persists the resulting session. Test each provider on an
-Android device and an iOS device or simulator after enabling it.
+Supabase client, and persists the resulting session. Test Google sign-in on an
+Android device and in the browser.
 
 ## Password recovery
 

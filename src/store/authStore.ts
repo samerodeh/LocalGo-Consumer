@@ -74,7 +74,7 @@ interface AuthState {
     confirmPassword: string;
   }) => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
-  signInWithProvider: (provider: 'google' | 'apple') => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   completeSocialSignIn: (url: string) => Promise<boolean>;
   logout: () => Promise<void>;
   /** Requests a LocalGO-owned reset email from the FastAPI backend. */
@@ -286,10 +286,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  signInWithProvider: async (provider) => {
+  signInWithGoogle: async () => {
     set({ errorMessage: null });
     if (!isSupabaseConfigured || !supabase) {
-      set({ errorMessage: `${provider === 'google' ? 'Google' : 'Apple'} sign-in requires LocalGO's account service.` });
+      set({ errorMessage: "Google sign-in requires LocalGO's account service." });
       return;
     }
     set({ isLoading: true });
@@ -303,8 +303,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
         if (settings.ok) {
           const data = await settings.json() as { external?: Record<string, boolean> };
-          if (data.external?.[provider] === false) {
-            set({ errorMessage: `${provider === 'google' ? 'Google' : 'Apple'} sign-in is not enabled for LocalGO yet.` });
+          if (data.external?.google === false) {
+            set({ errorMessage: 'Google sign-in is not enabled for LocalGO yet.' });
             return;
           }
         }
@@ -317,7 +317,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         ? `${window.location.origin}/auth-callback`
         : 'localgo://auth-callback';
       const { data, error } = await supabase.auth.signInWithOAuth({
-        provider,
+        provider: 'google',
         options: { redirectTo, skipBrowserRedirect: true },
       });
       if (error || !data.url) throw error ?? new Error('No sign-in URL was returned.');
@@ -327,7 +327,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       await Linking.openURL(data.url);
     } catch {
-      set({ errorMessage: `Could not start ${provider === 'google' ? 'Google' : 'Apple'} sign-in. Please try again.` });
+      set({ errorMessage: 'Could not start Google sign-in. Please try again.' });
     } finally {
       set({ isLoading: false });
     }

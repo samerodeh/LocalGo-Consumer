@@ -28,7 +28,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const passwordRef = useRef<TextInput>(null);
-  const { login, signInWithProvider, isLoading, errorMessage, clearError, signUpNotice, clearSignUpNotice } =
+  const { login, signInWithGoogle, isLoading, errorMessage, clearError, signUpNotice, clearSignUpNotice } =
     useAuthStore();
 
   const submit = () => {
@@ -138,23 +138,13 @@ export default function LoginScreen() {
             <Text style={styles.socialDivider}>or continue with</Text>
             <Pressable
               style={styles.socialButton}
-              onPress={() => void signInWithProvider('google')}
+              onPress={() => void signInWithGoogle()}
               disabled={isLoading}
               accessibilityRole="button"
               accessibilityLabel="Continue with Google"
             >
               <Ionicons name="logo-google" size={22} color={colors.navy} />
               <Text style={styles.socialText}>Continue with Google</Text>
-            </Pressable>
-            <Pressable
-              style={styles.socialButton}
-              onPress={() => void signInWithProvider('apple')}
-              disabled={isLoading}
-              accessibilityRole="button"
-              accessibilityLabel="Continue with Apple"
-            >
-              <Ionicons name="logo-apple" size={24} color={colors.navy} />
-              <Text style={styles.socialText}>Continue with Apple</Text>
             </Pressable>
           </View>
 
