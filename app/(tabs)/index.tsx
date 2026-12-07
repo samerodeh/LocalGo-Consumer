@@ -35,7 +35,6 @@ import {
 const SORTS: { key: SortKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'recommended', label: 'Recommended', icon: 'sparkles-outline' },
   { key: 'fastest', label: 'Fastest', icon: 'flash-outline' },
-  { key: 'nearest', label: 'Nearest', icon: 'navigate-outline' },
   { key: 'rating', label: 'Top rated', icon: 'star-outline' },
 ];
 

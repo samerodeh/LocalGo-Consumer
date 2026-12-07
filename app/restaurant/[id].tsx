@@ -216,7 +216,7 @@ export default function RestaurantMenuScreen() {
           <View style={styles.addressRow}>
             <Ionicons name="location-outline" size={14} color={colors.textLight} />
             <Text style={styles.address} numberOfLines={1}>
-              {restaurant.address}, {restaurant.distance} away
+              {restaurant.address}
             </Text>
           </View>
 

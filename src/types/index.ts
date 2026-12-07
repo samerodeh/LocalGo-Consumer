@@ -15,7 +15,6 @@ export interface Restaurant {
   /** Computed from published, order-linked reviews; null until available. */
   rating: number | null;
   reviewCount: number;
-  distance: string;
   deliveryTime: string;
   deliveryFee: string;
   /** Only Al Taib has a real menu today; placeholders show "coming soon". */

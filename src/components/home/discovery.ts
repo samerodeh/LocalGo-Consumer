@@ -92,26 +92,18 @@ export function searchRestaurants(query: string): Restaurant[] {
   );
 }
 
-export type SortKey = 'recommended' | 'fastest' | 'nearest' | 'rating';
+export type SortKey = 'recommended' | 'fastest' | 'rating';
 
-/** Leading number in a display string ("20 min" → 20, "1.2 km" → 1.2, "400 m" → 0.4). */
+/** Leading number in a display string ("20 min" → 20). */
 function minutes(s: string): number {
   const n = parseFloat(s);
   return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
 }
-function km(s: string): number {
-  const n = parseFloat(s);
-  if (!Number.isFinite(n)) return Number.POSITIVE_INFINITY;
-  return /km/i.test(s) ? n : n / 1000;
-}
-
 export function sortRestaurants(list: Restaurant[], key: SortKey): Restaurant[] {
   const copy = [...list];
   switch (key) {
     case 'fastest':
       return copy.sort((a, b) => minutes(a.deliveryTime) - minutes(b.deliveryTime));
-    case 'nearest':
-      return copy.sort((a, b) => km(a.distance) - km(b.distance));
     case 'rating':
       return copy.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
     default:
