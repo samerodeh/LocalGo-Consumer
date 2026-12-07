@@ -251,9 +251,9 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         # What Stripe actually took, when there was a charge. body.total is
         # only a fallback for demo mode.
         "order_total": charged_total if charged_total is not None else round2(body.total),
-        # Placeholder — no routing in scope yet (coords are validated above
-        # but the schema has no dropoff lat/lng columns).
-        "distance_km": 2.5,
+        # Routing distance is unknown until the merchant and destination are
+        # geocoded on the server. Never show a fixed estimate as real distance.
+        "distance_km": None,
         "status": "available",
         "items": [f"{i.quantity}× {i.name}" for i in body.items],
     }
@@ -311,7 +311,7 @@ def _map_row(row: dict[str, Any], overlay: dict[str, Any] | None) -> dict[str, A
         "dropoffAddress": row["dropoff_address"],
         "itemCount": row["item_count"],
         "orderTotal": float(row["order_total"]),
-        "distanceKm": float(row["distance_km"]),
+        "distanceKm": float(row["distance_km"]) if row.get("distance_km") is not None else None,
         "status": overlay["status"] if overlay else "available",
         "statusUpdatedAt": overlay["updated_at"] if overlay else None,
         "acceptedBy": row.get("accepted_by"),

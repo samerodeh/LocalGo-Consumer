@@ -8,7 +8,7 @@ connected-service checks pass. Local code alone is not a release.
 | --- | --- | --- |
 | Registration and account recovery | Consumer and driver flows exist; provider and SMTP setup remain external | Real Android sign-up, sign-in, recovery, sign-out and account-switch tests |
 | Montreal merchant directory | Two hard-coded food listings; no managed merchant registry; fixed distance claims removed | Published merchants only, accurate hours/categories and computed distances, owner update flow, search/filter tests |
-| Secure checkout and clear pricing | Stripe test path and server-cart quote exist; native release unverified | Server-priced CAD total visible before pay; payment, retry, refund and dispatch tests |
+| Secure checkout and clear pricing | Stripe and server-cart quote exist; older paid path now binds customer and item IDs; native release unverified | Server-priced CAD total visible before pay; payment, retry, refund and dispatch tests |
 | Live delivery and ETA | Dispatch, claim, progress and photos implemented; approach is foreground-only | Two phones, push and email at every milestone, photo and 400 m tests |
 | English, French and Arabic | English UI only | Every customer checkout/support screen translated, RTL checked on device |
 | Support local businesses | No verified ownership data | Opt-in merchant attribute and directory section without inferred claims |
@@ -18,7 +18,7 @@ connected-service checks pass. Local code alone is not a release.
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |
 | Scheduled delivery | Not implemented | Availability windows, cutoffs, reservations, dispatch timing, DST tests |
 | Merchant dashboard | Not implemented | Owner-scoped menus, prices, hours, incoming orders and sales metrics |
-| Driver operations | Delivery and chat exist; earnings/support incomplete | Verified payout ledger, support access and route/device checks |
+| Driver operations | Delivery and chat exist; fabricated distance removed; earnings/support incomplete | Verified payout ledger, support access and route/device checks |
 | Grocery and other retail | Food-only product model | Merchant type, category-appropriate catalog and fulfillment rules |
 | LocalGO Plus | Admin-only draft price and delivery benefit built; no live subscription | Eligibility, billing, cancellation and audit trail |
 

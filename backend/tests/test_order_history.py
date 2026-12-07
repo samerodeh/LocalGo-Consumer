@@ -64,6 +64,10 @@ ORDER_ROW = {
 }
 
 
+def test_unknown_distance_is_not_fabricated():
+    assert orders_router._map_row({**ORDER_ROW, "distance_km": None}, None)["distanceKm"] is None
+
+
 @pytest.fixture
 def history_client(monkeypatch):
     monkeypatch.setattr(config, "SUPABASE_CONFIGURED", True)
