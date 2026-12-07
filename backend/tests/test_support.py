@@ -37,6 +37,8 @@ class Database:
 
     async def post(self, _url, **kwargs):
         self.writes.append(kwargs["json"])
+        if _url.endswith("/rpc/localgo_support_transition"):
+            return Response([{"id": "case", "status": kwargs["json"]["p_status"]}])
         return Response([{"id": "case", **kwargs["json"], "status": "open"}])
 
 
@@ -49,6 +51,11 @@ def setup(monkeypatch, owned=True):
 
 def customer():
     return CustomerSession(user_id=UUID(OWNER), bearer="verified")
+
+
+def staff():
+    return CustomerSession(user_id=UUID(OWNER), bearer="verified",
+                           app_metadata={"localgo_role": "support"})
 
 
 def test_foreign_order_cannot_be_linked(monkeypatch):
@@ -82,3 +89,24 @@ def test_list_filters_by_customer_id(monkeypatch):
 def test_blank_case_is_rejected():
     with pytest.raises(ValueError):
         support.CaseInput(category="other", message="           ")
+
+
+def test_user_metadata_cannot_grant_staff_access():
+    with pytest.raises(HTTPException) as error:
+        support.require_staff(customer())
+    assert error.value.status_code == 403
+
+
+def test_staff_transition_records_verified_actor(monkeypatch):
+    db = setup(monkeypatch)
+    result = asyncio.run(support.staff_transition(
+        UUID(ORDER), support.TransitionInput(status="in_review", note="Investigating"), staff()))
+    assert result["status"] == "in_review"
+    assert db.writes[0] == {"p_case_id": ORDER, "p_actor_id": OWNER,
+                            "p_status": "in_review", "p_note": "Investigating"}
+
+
+def test_staff_list_can_filter_status(monkeypatch):
+    db = setup(monkeypatch)
+    asyncio.run(support.staff_cases(staff(), "open"))
+    assert db.reads[0]["status"] == "eq.open"

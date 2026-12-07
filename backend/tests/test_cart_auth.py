@@ -24,6 +24,21 @@ def test_session_uses_verified_auth_user_and_forwards_token(supabase_on, monkeyp
     assert "not-decoded-locally" not in repr(session)
 
 
+def test_staff_role_comes_from_verified_app_metadata(supabase_on, monkeypatch):
+    verified = uuid4()
+
+    class Client:
+        async def get(self, *_args, **_kwargs):
+            return httpx.Response(200, json={"id": str(verified),
+                "app_metadata": {"localgo_role": "support"},
+                "user_metadata": {"localgo_role": "admin"}})
+
+    monkeypatch.setattr(auth, "client", Client())
+    session = asyncio.run(auth.require_customer("Bearer verified"))
+    assert session.app_metadata == {"localgo_role": "support"}
+    assert "admin" not in repr(session)
+
+
 @pytest.mark.parametrize("status,payload,expected", [
     (401, {}, 401), (403, {}, 401), (500, {}, 503),
     (200, {}, 503), (200, {"id": "not-a-uuid"}, 503),

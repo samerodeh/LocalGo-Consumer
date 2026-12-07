@@ -13,6 +13,16 @@ from ..postgrest import REST_URL, client, headers
 router = APIRouter(prefix="/v1/support", tags=["support"])
 Customer = Annotated[CustomerSession, Depends(require_customer)]
 FIELDS = "id,order_id,category,message,status,resolution_note,created_at,updated_at"
+STAFF_FIELDS = f"{FIELDS},customer_id"
+
+
+def require_staff(customer: Customer) -> CustomerSession:
+    if customer.app_metadata.get("localgo_role") not in ("support", "admin"):
+        raise HTTPException(403, "Support staff access required")
+    return customer
+
+
+Staff = Annotated[CustomerSession, Depends(require_staff)]
 
 
 def _ready() -> None:
@@ -71,3 +81,45 @@ async def create_case(body: CaseInput, customer: Customer):
     if response.status_code not in (200, 201) or not response.json():
         raise HTTPException(503, "Could not save the support case")
     return response.json()[0]
+
+
+class TransitionInput(BaseModel):
+    status: Literal["in_review", "resolved"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+@router.get("/staff/me")
+async def staff_me(staff: Staff):
+    return {"role": staff.app_metadata["localgo_role"]}
+
+
+@router.get("/staff/cases")
+async def staff_cases(staff: Staff, status: Literal["open", "in_review", "resolved"] | None = None):
+    _ready()
+    params = {"select": STAFF_FIELDS, "order": "created_at.desc", "limit": "100"}
+    if status:
+        params["status"] = f"eq.{status}"
+    response = await client.get(f"{REST_URL}/localgo_support_cases",
+                                headers=headers(service=True), params=params)
+    if response.status_code != 200:
+        raise HTTPException(503, "Could not load staff cases")
+    return {"cases": response.json()}
+
+
+@router.post("/staff/cases/{case_id}/transition")
+async def staff_transition(case_id: UUID, body: TransitionInput, staff: Staff):
+    _ready()
+    response = await client.post(
+        f"{REST_URL}/rpc/localgo_support_transition",
+        headers=headers(service=True),
+        json={"p_case_id": str(case_id), "p_actor_id": str(staff.user_id),
+              "p_status": body.status, "p_note": body.note},
+    )
+    if response.status_code == 400:
+        raise HTTPException(409, "Invalid case transition or resolution note")
+    if response.status_code not in (200, 201):
+        raise HTTPException(503, "Could not update the case")
+    rows = response.json()
+    if not rows:
+        raise HTTPException(404, "Support case not found")
+    return rows[0]
