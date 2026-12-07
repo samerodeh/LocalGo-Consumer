@@ -124,6 +124,12 @@ export default function SettingsScreen() {
           />
         </Section>
 
+        {/* Help */}
+        <Section title="Help" styles={styles}>
+          <SettingsRow icon="help-circle-outline" label="Help & support"
+            onPress={() => router.push('/support')} styles={styles} colors={colors} last />
+        </Section>
+
         {/* Preferences */}
         <Section title="Preferences" styles={styles}>
           <View style={[styles.settingsRow, styles.lastRow]}>

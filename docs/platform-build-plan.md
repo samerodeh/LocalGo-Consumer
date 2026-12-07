@@ -13,7 +13,7 @@ connected-service checks pass. Local code alone is not a release.
 | English, French and Arabic | English UI only | Every customer checkout/support screen translated, RTL checked on device |
 | Support local businesses | No verified ownership data | Opt-in merchant attribute and directory section without inferred claims |
 | Reviews and ratings | False listing ratings removed; delivered-order review UI, API, and restricted schema built | New paid order through delivery and review on device; moderation and abuse checks |
-| Support, complaints and refunds | Technical orphan-charge refund path; no customer case flow | Authenticated case submission, status updates, documented refund decisions |
+| Support, complaints and refunds | Authenticated order-linked case submission and customer status screen built; no staff workflow or refund decision flow | Staff triage, customer status updates, documented refund decisions and live tests |
 | Promotions, referrals and rewards | Not implemented | Admin-configurable rules; no active offers until published; idempotent accounting |
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |
 | Scheduled delivery | Not implemented | Availability windows, cutoffs, reservations, dispatch timing, DST tests |

@@ -155,6 +155,8 @@ export default function OrderDetailScreen() {
 
         <OrderReceipt order={order} />
         <OrderReviewCard order={order} />
+        <GradientButton title="Get help with this order" icon="help-circle-outline"
+          onPress={() => router.push({ pathname: '/support', params: { orderId: order.id } })} />
 
         {/* Chat only exists once a driver has claimed the order — before that
             there's no one on the other end of the thread. */}
