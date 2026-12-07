@@ -11,6 +11,7 @@ export interface SupportCase {
   resolution_note: string | null;
   created_at: string;
 }
+export interface StaffCase extends SupportCase { customer_id: string }
 
 async function request(path: string, init?: RequestInit): Promise<any> {
   if (!API_URL || !supabase) throw new Error('Support is temporarily unavailable.');
@@ -35,4 +36,22 @@ export async function createSupportCase(input: {
   order_id: string | null; category: CaseCategory; message: string;
 }): Promise<SupportCase> {
   return request('/cases', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function supportStaffRole(): Promise<'support' | 'admin' | null> {
+  try {
+    const result = await request('/staff/me');
+    return result.role === 'support' || result.role === 'admin' ? result.role : null;
+  } catch { return null; }
+}
+
+export async function listStaffCases(): Promise<StaffCase[]> {
+  const body = await request('/staff/cases');
+  return body.cases;
+}
+
+export async function transitionSupportCase(id: string, status: 'in_review' | 'resolved', note: string): Promise<StaffCase> {
+  return request(`/staff/cases/${encodeURIComponent(id)}/transition`, {
+    method: 'POST', body: JSON.stringify({ status, note }),
+  });
 }

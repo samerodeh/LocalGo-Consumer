@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,6 +21,7 @@ import { elevation, radius, space } from '../../src/theme/theme';
 import { ConfirmModal } from '../../src/components/ConfirmModal';
 import { useAuthStore } from '../../src/store/authStore';
 import { deleteAccount } from '../../src/lib/account';
+import { supportStaffRole } from '../../src/lib/support';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -31,6 +32,14 @@ export default function SettingsScreen() {
   const [signOutVisible, setSignOutVisible] = useState(false);
   const [deleteVisible, setDeleteVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [staffRole, setStaffRole] = useState<'support' | 'admin' | null>(null);
+
+  useEffect(() => {
+    setStaffRole(null);
+    let active = true;
+    void supportStaffRole().then((role) => { if (active) setStaffRole(role); });
+    return () => { active = false; };
+  }, [user?.email]);
 
   // Required by Google Play for any app offering sign-up. Orders survive as
   // anonymized records; everything identifying the customer is removed. See
@@ -127,7 +136,9 @@ export default function SettingsScreen() {
         {/* Help */}
         <Section title="Help" styles={styles}>
           <SettingsRow icon="help-circle-outline" label="Help & support"
-            onPress={() => router.push('/support')} styles={styles} colors={colors} last />
+            onPress={() => router.push('/support')} styles={styles} colors={colors} last={!staffRole} />
+          {staffRole ? <SettingsRow icon="shield-checkmark-outline" label="Support desk"
+            onPress={() => router.push('/support-desk')} styles={styles} colors={colors} last /> : null}
         </Section>
 
         {/* Preferences */}
