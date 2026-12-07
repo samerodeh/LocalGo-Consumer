@@ -14,13 +14,13 @@ connected-service checks pass. Local code alone is not a release.
 | Support local businesses | No verified ownership data | Opt-in merchant attribute and directory section without inferred claims |
 | Reviews and ratings | False listing ratings removed; delivered-order review UI, API, and restricted schema built | New paid order through delivery and review on device; moderation and abuse checks |
 | Support, complaints and refunds | Order-linked cases and app status screen; role-checked staff triage with audit log built; live refund process and staff account not configured | Staff account setup, customer status notification, documented refund decisions and live tests |
-| Promotions, referrals and rewards | Not implemented | Admin-configurable rules; no active offers until published; idempotent accounting |
+| Promotions, referrals and rewards | Admin-only draft values built; no customer offers or accounting yet | Published rules, eligibility, idempotent ledger and redemption tests |
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |
 | Scheduled delivery | Not implemented | Availability windows, cutoffs, reservations, dispatch timing, DST tests |
 | Merchant dashboard | Not implemented | Owner-scoped menus, prices, hours, incoming orders and sales metrics |
 | Driver operations | Delivery and chat exist; earnings/support incomplete | Verified payout ledger, support access and route/device checks |
 | Grocery and other retail | Food-only product model | Merchant type, category-appropriate catalog and fulfillment rules |
-| LocalGO Plus | Not implemented | Configurable benefits, eligibility, billing, cancellation and audit trail |
+| LocalGO Plus | Admin-only draft price and delivery benefit built; no live subscription | Eligibility, billing, cancellation and audit trail |
 
 The owner deferred halal certification and requested no LocalGO certification
 claim for now. Rewards and Plus values will be admin-configurable; no live

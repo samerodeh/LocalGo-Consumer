@@ -138,7 +138,9 @@ export default function SettingsScreen() {
           <SettingsRow icon="help-circle-outline" label="Help & support"
             onPress={() => router.push('/support')} styles={styles} colors={colors} last={!staffRole} />
           {staffRole ? <SettingsRow icon="shield-checkmark-outline" label="Support desk"
-            onPress={() => router.push('/support-desk')} styles={styles} colors={colors} last /> : null}
+            onPress={() => router.push('/support-desk')} styles={styles} colors={colors} last={staffRole !== 'admin'} /> : null}
+          {staffRole === 'admin' ? <SettingsRow icon="settings-outline" label="Business settings"
+            onPress={() => router.push('/commercial-settings')} styles={styles} colors={colors} last /> : null}
         </Section>
 
         {/* Preferences */}
