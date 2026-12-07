@@ -79,7 +79,7 @@ async function attemptPublish(
         delivery_fee: input.deliveryFee,
         tip: input.tip,
         total: input.total,
-        items: lines.map((l) => ({ name: l.item.name, quantity: l.quantity })),
+        items: lines.map((l) => ({ id: l.item.id, name: l.item.name, quantity: l.quantity })),
       }),
     });
     if (!res.ok) {

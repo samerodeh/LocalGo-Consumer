@@ -10,7 +10,8 @@ import pytest
 import stripe
 from fastapi import HTTPException
 
-from app import config
+from app import config, pricing
+from app.auth import CustomerSession
 from app.routers import orders
 
 from conftest import FakeIntent
@@ -21,9 +22,22 @@ class Body:
 
     def __init__(self, payment_intent_id="pi_stub"):
         self.payment_intent_id = payment_intent_id
+        self.items = [orders.OrderItem(id="cheese-pizza-slice", name="Forged display name", quantity=2)]
 
 
 ORDER_ID = "e0e1c0de-0000-4000-8000-000000000042"
+CUSTOMER_ID = "11111111-1111-4111-8111-111111111111"
+
+
+def paid_intent(**overrides):
+    intent = FakeIntent(amount=1600, order_id=ORDER_ID)
+    intent.metadata.update({"customer_id": CUSTOMER_ID, "merchant_id": "al-taib",
+        "cart_fingerprint": pricing.cart_fingerprint([("cheese-pizza-slice", 2)]),
+        "tip_cents": "0", "total_cents": "1600"})
+    for key, value in overrides.items():
+        if key == "metadata": intent.metadata.update(value)
+        else: setattr(intent, key, value)
+    return intent
 
 
 def test_demo_mode_skips_the_gate(monkeypatch):
@@ -35,18 +49,17 @@ def test_demo_mode_skips_the_gate(monkeypatch):
 
 def test_missing_intent_is_rejected(stripe_on):
     with pytest.raises(HTTPException) as e:
-        orders._verify_payment(ORDER_ID, Body(payment_intent_id=None))
+        orders._verify_payment(ORDER_ID, Body(payment_intent_id=None), CUSTOMER_ID)
     assert e.value.status_code == 402
 
 
 def test_unsucceeded_intent_is_rejected(stripe_on, monkeypatch):
     monkeypatch.setattr(
         stripe.PaymentIntent, "retrieve",
-        staticmethod(lambda pid: FakeIntent(status="requires_payment_method",
-                                            amount=4108, order_id=ORDER_ID)),
+        staticmethod(lambda pid: paid_intent(status="requires_payment_method")),
     )
     with pytest.raises(HTTPException) as e:
-        orders._verify_payment(ORDER_ID, Body())
+        orders._verify_payment(ORDER_ID, Body(), CUSTOMER_ID)
     assert e.value.status_code == 402
 
 
@@ -54,11 +67,10 @@ def test_intent_for_a_different_order_is_rejected(stripe_on, monkeypatch):
     """Replay protection: one succeeded charge must unlock exactly one order."""
     monkeypatch.setattr(
         stripe.PaymentIntent, "retrieve",
-        staticmethod(lambda pid: FakeIntent(status="succeeded", amount=4108,
-                                            order_id="some-other-order")),
+        staticmethod(lambda pid: paid_intent(metadata={"order_id": "some-other-order"})),
     )
     with pytest.raises(HTTPException) as e:
-        orders._verify_payment(ORDER_ID, Body())
+        orders._verify_payment(ORDER_ID, Body(), CUSTOMER_ID)
     assert e.value.status_code == 402
     assert "different order" in e.value.detail
 
@@ -66,10 +78,12 @@ def test_intent_for_a_different_order_is_rejected(stripe_on, monkeypatch):
 def test_succeeded_intent_returns_the_charged_amount(stripe_on, monkeypatch):
     monkeypatch.setattr(
         stripe.PaymentIntent, "retrieve",
-        staticmethod(lambda pid: FakeIntent(status="succeeded", amount=4108, order_id=ORDER_ID)),
+        staticmethod(lambda pid: paid_intent()),
     )
     # Dollars, taken from Stripe — never from the request body.
-    assert orders._verify_payment(ORDER_ID, Body()).amount_dollars == 41.08
+    payment = orders._verify_payment(ORDER_ID, Body(), CUSTOMER_ID)
+    assert payment.amount_dollars == 16.0
+    assert payment.items[0].name == pricing.name_for("cheese-pizza-slice")
 
 
 def test_metadata_may_be_a_stripeobject_not_a_dict(stripe_on, monkeypatch):
@@ -91,11 +105,11 @@ def test_metadata_may_be_a_stripeobject_not_a_dict(stripe_on, monkeypatch):
         def to_dict(self):
             return dict(self._data)
 
-    intent = FakeIntent(status="succeeded", amount=4108)
-    intent.metadata = StripeObjectish({"order_id": ORDER_ID})
+    intent = paid_intent()
+    intent.metadata = StripeObjectish(intent.metadata)
     monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(lambda pid: intent))
 
-    assert orders._verify_payment(ORDER_ID, Body()).amount_dollars == 41.08
+    assert orders._verify_payment(ORDER_ID, Body(), CUSTOMER_ID).amount_dollars == 16.0
 
 
 def test_stripe_lookup_failure_is_rejected_not_ignored(stripe_on, monkeypatch):
@@ -104,13 +118,41 @@ def test_stripe_lookup_failure_is_rejected_not_ignored(stripe_on, monkeypatch):
 
     monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(boom))
     with pytest.raises(HTTPException) as e:
-        orders._verify_payment(ORDER_ID, Body())
+        orders._verify_payment(ORDER_ID, Body(), CUSTOMER_ID)
     # Fail closed: an unverifiable payment must never let an order through.
     assert e.value.status_code == 402
 
 
-def test_endpoint_rejects_unpaid_order(client, stripe_on, supabase_on):
-    r = client.post("/orders", json={
+def test_paid_intent_cannot_be_claimed_by_another_customer(stripe_on, monkeypatch):
+    monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(lambda _pid: paid_intent()))
+    with pytest.raises(HTTPException) as error:
+        orders._verify_payment(ORDER_ID, Body(), "22222222-2222-4222-8222-222222222222")
+    assert error.value.status_code == 402
+
+
+def test_paid_cart_cannot_be_relabelled_or_repriced(stripe_on, monkeypatch):
+    monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(lambda _pid: paid_intent()))
+    body = Body()
+    body.items[0].id = "cheese-pizza"
+    with pytest.raises(HTTPException) as error:
+        orders._verify_payment(ORDER_ID, body, CUSTOMER_ID)
+    assert error.value.status_code == 409
+
+
+def test_old_intent_without_cart_fingerprint_fails_closed(stripe_on, monkeypatch):
+    intent = paid_intent()
+    del intent.metadata["cart_fingerprint"]
+    monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(lambda _pid: intent))
+    with pytest.raises(HTTPException) as error:
+        orders._verify_payment(ORDER_ID, Body(), CUSTOMER_ID)
+    assert error.value.status_code == 409
+
+
+def test_endpoint_rejects_unpaid_order(client, stripe_on, supabase_on, monkeypatch):
+    async def customer(_authorization):
+        return CustomerSession(uuid.UUID(CUSTOMER_ID), "verified")
+    monkeypatch.setattr(orders, "require_customer", customer)
+    r = client.post("/orders", headers={"Authorization": "Bearer verified"}, json={
         "id": str(uuid.uuid4()),
         "restaurant_name": "Al Taib",
         "dropoff_address": "2125 Guy St, Montreal",
@@ -119,6 +161,38 @@ def test_endpoint_rejects_unpaid_order(client, stripe_on, supabase_on):
         "items": [{"name": "Cheese Pizza Slice", "quantity": 2}],
     })
     assert r.status_code == 402
+
+
+def test_paid_order_uses_server_items_and_verified_customer(client, stripe_on, supabase_on, monkeypatch):
+    async def customer(_authorization):
+        return CustomerSession(uuid.UUID(CUSTOMER_ID), "verified")
+    async def no_notification(_body):
+        return None
+    class Response:
+        status_code = 201
+    class Database:
+        row = None
+        async def post(self, _url, **kwargs):
+            self.row = kwargs["json"]
+            return Response()
+    db = Database()
+    monkeypatch.setattr(orders, "require_customer", customer)
+    monkeypatch.setattr(orders, "send_notification", no_notification)
+    monkeypatch.setattr(orders, "client", db)
+    monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(lambda _pid: paid_intent()))
+    r = client.post("/orders", headers={"Authorization": "Bearer verified"}, json={
+        "id": ORDER_ID, "payment_intent_id": "pi_stub",
+        "restaurant_name": "Forged restaurant", "customer_id": str(uuid.uuid4()),
+        "dropoff_address": "2125 Guy St, Montreal", "latitude": 45.49, "longitude": -73.58,
+        "subtotal": 0, "delivery_fee": 0, "tip": 0, "total": 0,
+        "items": [{"id": "cheese-pizza-slice", "name": "Forged display name", "quantity": 2}],
+    })
+    assert r.status_code == 200
+    assert db.row["customer_id"] == CUSTOMER_ID
+    assert db.row["merchant_id"] == "al-taib"
+    assert db.row["restaurant_name"] == "Al Taib"
+    assert db.row["order_total"] == 16.0
+    assert db.row["items"] == [f"2× {pricing.name_for('cheese-pizza-slice')}"]
 
 
 @pytest.mark.parametrize("lat, lng, label", [

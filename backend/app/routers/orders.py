@@ -25,7 +25,7 @@ import stripe
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import config
+from .. import config, pricing
 from ..mailer import customer_email, send_delivery_progress_email, send_pickup_photo_email
 from ..postgrest import REST_URL, bearer_from, client, headers, jwt_sub
 from .notify import NotifyBody, send_notification
@@ -59,6 +59,7 @@ def _require_driver(authorization: str | None) -> tuple[str, str]:
 
 
 class OrderItem(BaseModel):
+    id: str | None = Field(default=None, max_length=200)
     name: str = Field(min_length=1, max_length=200)
     quantity: int = Field(ge=1, le=99)
 
@@ -99,10 +100,11 @@ def _delivery_location_problem(body: PlaceOrderBody) -> str | None:
 @dataclass(frozen=True)
 class VerifiedPayment:
     amount_dollars: float
-    merchant_id: str | None
+    merchant_id: str
+    items: list[OrderItem]
 
 
-def _verify_payment(order_id: str, body: PlaceOrderBody) -> VerifiedPayment | None:
+def _verify_payment(order_id: str, body: PlaceOrderBody, customer_id: str | None = None) -> VerifiedPayment | None:
     """Confirm payment and return its charged total and catalog merchant.
 
     Returns the amount Stripe really captured — deliberately NOT `body.total`,
@@ -114,6 +116,9 @@ def _verify_payment(order_id: str, body: PlaceOrderBody) -> VerifiedPayment | No
     """
     if not config.STRIPE_CONFIGURED:
         return None
+
+    if not customer_id:
+        raise HTTPException(401, "A signed-in customer is required for paid orders.")
 
     if not body.payment_intent_id:
         raise HTTPException(402, "This order has no payment attached.")
@@ -147,11 +152,30 @@ def _verify_payment(order_id: str, body: PlaceOrderBody) -> VerifiedPayment | No
 
     if metadata.get("order_id") != order_id:
         raise HTTPException(402, "That payment belongs to a different order.")
-
-    merchant_id = metadata.get("merchant_id")
+    if metadata.get("customer_id") != customer_id:
+        raise HTTPException(402, "That payment belongs to a different customer.")
+    if not metadata.get("cart_fingerprint"):
+        raise HTTPException(409, "This older payment cannot verify its items. Contact support with the payment ID.")
+    if any(not item.id for item in body.items):
+        raise HTTPException(409, "This checkout cannot verify its items. Start a new checkout.")
+    item_keys = [(str(item.id), item.quantity) for item in body.items]
+    if pricing.cart_fingerprint(item_keys) != metadata["cart_fingerprint"]:
+        raise HTTPException(409, "The cart changed after payment. Contact support with the payment ID.")
+    try:
+        tip_cents = int(metadata["tip_cents"])
+        quote = pricing.quote(item_keys, tip_cents)
+        merchant_id = pricing.merchant_for_items([item_id for item_id, _ in item_keys])
+    except (KeyError, ValueError, pricing.PricingError):
+        raise HTTPException(409, "This payment cannot be matched to the current menu.") from None
+    if (metadata.get("merchant_id") != merchant_id or
+            metadata.get("total_cents") != str(quote.total_cents) or
+            intent.amount != quote.total_cents or intent.currency.lower() != pricing.CURRENCY):
+        raise HTTPException(409, "The payment does not match this order.")
     return VerifiedPayment(
         amount_dollars=round2(intent.amount / 100),
-        merchant_id=merchant_id if isinstance(merchant_id, str) and merchant_id else None,
+        merchant_id=merchant_id,
+        items=[OrderItem(id=line.item_id, name=line.name, quantity=line.quantity)
+               for line in quote.lines],
     )
 
 
@@ -198,15 +222,18 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         charged_total = quote.total_cents / 100
         merchant_id = checkout.cart.merchant_id
     else:
-        verified_payment = _verify_payment(order_id, body)
+        customer = await require_customer(authorization) if config.STRIPE_CONFIGURED else None
+        verified_payment = _verify_payment(order_id, body, str(customer.user_id) if customer else None)
         charged_total = verified_payment.amount_dollars if verified_payment else None
         merchant_id = verified_payment.merchant_id if verified_payment else None
         # A client cannot relabel a paid cart as another restaurant. Merchant
         # identity is stamped on the PaymentIntent by our pricing catalog.
-        if merchant_id in MERCHANTS:
+        if verified_payment and merchant_id in MERCHANTS:
             name, address = MERCHANTS[merchant_id]
             body = body.model_copy(update={"restaurant_name": name,
-                                           "restaurant_address": address})
+                                           "restaurant_address": address,
+                                           "customer_id": str(customer.user_id),
+                                           "items": verified_payment.items})
 
     order_number = f"#LG-{str(int(time.time() * 1000))[-4:]}"
 

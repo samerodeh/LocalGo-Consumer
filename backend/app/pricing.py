@@ -17,6 +17,7 @@ charged; `ordersStore` already stores cents for the same reason, and Stripe
 takes minor units anyway.
 """
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,6 +85,12 @@ def merchant_for_items(item_ids: list[str]) -> str:
     if len(selected) != 1 or None in selected or not selected:
         raise PricingError("An order must contain items from one known merchant.")
     return selected.pop()
+
+
+def cart_fingerprint(items: list[tuple[str, int]]) -> str:
+    """Bind a Stripe intent to item IDs and quantities, independent of order."""
+    canonical = json.dumps(sorted(items), separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 # Fail closed. Payments must never fall back to client-supplied prices, so the
 # router refuses to issue an intent at all when this is False.

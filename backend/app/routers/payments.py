@@ -29,7 +29,7 @@ from ..cart.checkout import CheckoutRepository
 from ..cart.models import CartError
 
 from .. import config, pricing
-from ..postgrest import REST_URL, bearer_from, client, headers, jwt_sub
+from ..postgrest import REST_URL, client, headers
 from ..rate_limit import rate_limited
 
 router = APIRouter(prefix="/payments")
@@ -76,6 +76,10 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
     if body.cart_revision is not None:
         raise HTTPException(503, "Server cart checkout is not enabled on this backend.")
 
+    # A paid intent must belong to a verified customer. A JWT decoded without
+    # signature verification cannot establish that identity.
+    customer = await require_customer(authorization)
+
     try:
         quote = pricing.quote([(i.id, i.quantity) for i in body.items], body.tip_cents)
         merchant_id = pricing.merchant_for_items([i.id for i in body.items])
@@ -84,14 +88,13 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
         # priceable. Same status the delivery-location gate uses.
         raise HTTPException(422, str(exc)) from None
 
-    # Ties the charge to the signed-in customer when there is one. Optional:
-    # demo mode has no Supabase session and still needs to check out.
-    customer_id = jwt_sub(bearer_from(authorization)) or ""
+    customer_id = str(customer.user_id)
 
     metadata = {
         **quote.as_metadata(),
         "order_id": body.order_id,
         "merchant_id": merchant_id,
+        "cart_fingerprint": pricing.cart_fingerprint([(i.id, i.quantity) for i in body.items]),
         "customer_id": customer_id,
         "app": "localgo-consumer",
     }

@@ -5,9 +5,22 @@ The property under test throughout: the client cannot influence the amount.
 
 import uuid
 
+import pytest
 import stripe
+from fastapi import HTTPException
+
+from app.auth import CustomerSession
+from app.routers import payments
+from app import pricing
 
 from conftest import FakeIntent
+
+
+@pytest.fixture(autouse=True)
+def verified_customer(monkeypatch):
+    async def customer(_authorization):
+        return CustomerSession(uuid.UUID("11111111-1111-4111-8111-111111111111"), "verified")
+    monkeypatch.setattr(payments, "require_customer", customer)
 
 
 def _body(order_id=None, **extra):
@@ -40,6 +53,8 @@ def test_charges_the_server_computed_amount(client, stripe_on, monkeypatch):
     assert captured["amount"] == 1600
     assert captured["currency"] == "cad"
     assert captured["metadata"]["merchant_id"] == "al-taib"
+    assert captured["metadata"]["customer_id"] == "11111111-1111-4111-8111-111111111111"
+    assert captured["metadata"]["cart_fingerprint"] == pricing.cart_fingerprint([("cheese-pizza-slice", 2)])
     assert r.json()["total_cents"] == 1600
 
 
@@ -119,3 +134,11 @@ def test_publishable_key_returned_secret_never_is(client, stripe_on, monkeypatch
     body = client.post("/payments/intent", json=_body()).json()
     assert body["publishable_key"] == "pk_test_stub"
     assert "sk_test_stub" not in str(body), "secret key leaked in the response"
+
+
+def test_intent_requires_verified_customer(client, stripe_on, monkeypatch):
+    async def reject(_authorization):
+        raise HTTPException(401, "Sign in required")
+    monkeypatch.setattr(payments, "require_customer", reject)
+    r = client.post("/payments/intent", json=_body())
+    assert r.status_code == 401
