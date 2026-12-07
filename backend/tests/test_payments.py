@@ -39,6 +39,7 @@ def test_charges_the_server_computed_amount(client, stripe_on, monkeypatch):
     # 2 x 5.50 + 5.00 delivery
     assert captured["amount"] == 1600
     assert captured["currency"] == "cad"
+    assert captured["metadata"]["merchant_id"] == "al-taib"
     assert r.json()["total_cents"] == 1600
 
 

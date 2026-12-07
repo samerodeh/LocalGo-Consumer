@@ -72,6 +72,19 @@ def _load_prices() -> dict[str, int]:
 
 PRICES: dict[str, int] = _load_prices()
 
+
+def merchant_for_items(item_ids: list[str]) -> str:
+    """Return the catalog owner of a single-merchant cart, or fail closed."""
+    try:
+        entries = json.loads(_MENU_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise PricingError("The merchant catalog is unavailable.") from None
+    owners = {str(entry.get("id")): entry.get("merchant_id") for entry in entries}
+    selected = {owners.get(item_id) for item_id in item_ids}
+    if len(selected) != 1 or None in selected or not selected:
+        raise PricingError("An order must contain items from one known merchant.")
+    return selected.pop()
+
 # Fail closed. Payments must never fall back to client-supplied prices, so the
 # router refuses to issue an intent at all when this is False.
 MENU_LOADED = bool(PRICES)

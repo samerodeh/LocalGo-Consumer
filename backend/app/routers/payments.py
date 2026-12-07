@@ -78,6 +78,7 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
 
     try:
         quote = pricing.quote([(i.id, i.quantity) for i in body.items], body.tip_cents)
+        merchant_id = pricing.merchant_for_items([i.id for i in body.items])
     except pricing.PricingError as exc:
         # 422 rather than 400: the request was well-formed, the cart wasn't
         # priceable. Same status the delivery-location gate uses.
@@ -90,6 +91,7 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
     metadata = {
         **quote.as_metadata(),
         "order_id": body.order_id,
+        "merchant_id": merchant_id,
         "customer_id": customer_id,
         "app": "localgo-consumer",
     }

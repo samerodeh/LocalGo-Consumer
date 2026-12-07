@@ -17,6 +17,7 @@ transitions, and proof photos while atomically updating the shared order.
 import math
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Literal
 
@@ -36,6 +37,8 @@ from ..cart.payment_binding import verify_intent
 router = APIRouter()
 
 ETA_MINUTES = 45
+MERCHANTS = {"al-taib": ("Al Taib", "2125 Guy St, Montreal"),
+             "chateau-kabab": ("Château Kabab", "2140 Rue Guy, Montreal, QC")}
 
 round2 = lambda n: round(n * 100) / 100  # noqa: E731
 
@@ -93,11 +96,17 @@ def _delivery_location_problem(body: PlaceOrderBody) -> str | None:
     return None
 
 
-def _verify_payment(order_id: str, body: PlaceOrderBody) -> float | None:
-    """Confirm this order was actually paid for, and return the charged total.
+@dataclass(frozen=True)
+class VerifiedPayment:
+    amount_dollars: float
+    merchant_id: str | None
 
-    Returns the amount Stripe really captured, in dollars — deliberately NOT
-    `body.total`, which is client-controlled. Returns None when Stripe isn't
+
+def _verify_payment(order_id: str, body: PlaceOrderBody) -> VerifiedPayment | None:
+    """Confirm payment and return its charged total and catalog merchant.
+
+    Returns the amount Stripe really captured — deliberately NOT `body.total`,
+    which is client-controlled. Returns None when Stripe isn't
     configured at all, which leaves demo mode behaving as it always has.
 
     Raises rather than returns on every failure: an unpaid order must not reach
@@ -139,7 +148,11 @@ def _verify_payment(order_id: str, body: PlaceOrderBody) -> float | None:
     if metadata.get("order_id") != order_id:
         raise HTTPException(402, "That payment belongs to a different order.")
 
-    return round2(intent.amount / 100)
+    merchant_id = metadata.get("merchant_id")
+    return VerifiedPayment(
+        amount_dollars=round2(intent.amount / 100),
+        merchant_id=merchant_id if isinstance(merchant_id, str) and merchant_id else None,
+    )
 
 
 @router.post("/orders")
@@ -176,17 +189,24 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
             raise HTTPException(502, "Could not verify checkout payment.") from None
         verify_intent(intent, checkout, paid=True)
         quote = checkout.priced()
-        merchants = {"al-taib": ("Al Taib", "2125 Guy St, Montreal"),
-                     "chateau-kabab": ("Château Kabab", "2140 Rue Guy, Montreal, QC")}
-        merchant = merchants.get(checkout.cart.merchant_id)
+        merchant = MERCHANTS.get(checkout.cart.merchant_id)
         if merchant is None:
             raise HTTPException(409, "Checkout restaurant is unavailable.")
         body = body.model_copy(update={"customer_id": str(customer.user_id),
             "restaurant_name": merchant[0], "restaurant_address": merchant[1],
             "items": [OrderItem(name=line.name, quantity=line.quantity) for line in quote.lines]})
         charged_total = quote.total_cents / 100
+        merchant_id = checkout.cart.merchant_id
     else:
-        charged_total = _verify_payment(order_id, body)
+        verified_payment = _verify_payment(order_id, body)
+        charged_total = verified_payment.amount_dollars if verified_payment else None
+        merchant_id = verified_payment.merchant_id if verified_payment else None
+        # A client cannot relabel a paid cart as another restaurant. Merchant
+        # identity is stamped on the PaymentIntent by our pricing catalog.
+        if merchant_id in MERCHANTS:
+            name, address = MERCHANTS[merchant_id]
+            body = body.model_copy(update={"restaurant_name": name,
+                                           "restaurant_address": address})
 
     order_number = f"#LG-{str(int(time.time() * 1000))[-4:]}"
 
@@ -194,6 +214,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         "id": order_id,
         "order_number": order_number,
         "restaurant_name": body.restaurant_name,
+        "merchant_id": merchant_id,
         "restaurant_address": body.restaurant_address,
         "customer_name": body.customer_name,
         "customer_id": body.customer_id,

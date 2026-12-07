@@ -69,7 +69,7 @@ def test_succeeded_intent_returns_the_charged_amount(stripe_on, monkeypatch):
         staticmethod(lambda pid: FakeIntent(status="succeeded", amount=4108, order_id=ORDER_ID)),
     )
     # Dollars, taken from Stripe — never from the request body.
-    assert orders._verify_payment(ORDER_ID, Body()) == 41.08
+    assert orders._verify_payment(ORDER_ID, Body()).amount_dollars == 41.08
 
 
 def test_metadata_may_be_a_stripeobject_not_a_dict(stripe_on, monkeypatch):
@@ -95,7 +95,7 @@ def test_metadata_may_be_a_stripeobject_not_a_dict(stripe_on, monkeypatch):
     intent.metadata = StripeObjectish({"order_id": ORDER_ID})
     monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(lambda pid: intent))
 
-    assert orders._verify_payment(ORDER_ID, Body()) == 41.08
+    assert orders._verify_payment(ORDER_ID, Body()).amount_dollars == 41.08
 
 
 def test_stripe_lookup_failure_is_rejected_not_ignored(stripe_on, monkeypatch):
