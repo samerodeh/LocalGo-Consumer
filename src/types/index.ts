@@ -12,8 +12,9 @@ export interface Restaurant {
   heroImageURL: string | null;
   /** Ionicon shown when there's no hero/logo image (placeholder partners). */
   heroIcon: IoniconName;
-  rating: string;
-  reviewCount: string;
+  /** Computed from published, order-linked reviews; null until available. */
+  rating: number | null;
+  reviewCount: number;
   distance: string;
   deliveryTime: string;
   deliveryFee: string;

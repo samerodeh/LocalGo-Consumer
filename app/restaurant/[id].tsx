@@ -207,17 +207,21 @@ export default function RestaurantMenuScreen() {
 
           {/* Info strip, DoorDash style */}
           <View style={styles.infoStrip}>
-            <InfoCell
-              top={
-                <View style={styles.inline}>
-                  <Ionicons name="star" size={14} color={colors.star} />
-                  <Text style={styles.infoTop}>{restaurant.rating}</Text>
-                </View>
-              }
-              bottom={`${restaurant.reviewCount} ratings`}
-              styles={styles}
-            />
-            <View style={styles.infoDivider} />
+            {restaurant.rating != null ? (
+              <>
+                <InfoCell
+                  top={
+                    <View style={styles.inline}>
+                      <Ionicons name="star" size={14} color={colors.star} />
+                      <Text style={styles.infoTop}>{restaurant.rating.toFixed(1)}</Text>
+                    </View>
+                  }
+                  bottom={`${restaurant.reviewCount} ratings`}
+                  styles={styles}
+                />
+                <View style={styles.infoDivider} />
+              </>
+            ) : null}
             <InfoCell
               top={<Text style={styles.infoTop}>{restaurant.deliveryTime}</Text>}
               bottom="Delivery time"

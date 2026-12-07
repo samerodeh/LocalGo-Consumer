@@ -35,7 +35,6 @@ const SORTS: { key: SortKey; label: string; icon: keyof typeof Ionicons.glyphMap
   { key: 'recommended', label: 'Recommended', icon: 'sparkles-outline' },
   { key: 'fastest', label: 'Fastest', icon: 'flash-outline' },
   { key: 'nearest', label: 'Nearest', icon: 'navigate-outline' },
-  { key: 'rating', label: 'Top rated', icon: 'star-outline' },
 ];
 
 export default function HomeScreen() {
@@ -246,7 +245,7 @@ export default function HomeScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chips}
             >
-              {SORTS.map((s) => (
+              {SORTS.filter((s) => s.key !== 'rating' || restaurants.some((r) => r.rating != null)).map((s) => (
                 <Chip
                   key={s.key}
                   label={s.label}

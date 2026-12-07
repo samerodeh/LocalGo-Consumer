@@ -113,7 +113,7 @@ export function sortRestaurants(list: Restaurant[], key: SortKey): Restaurant[] 
     case 'nearest':
       return copy.sort((a, b) => km(a.distance) - km(b.distance));
     case 'rating':
-      return copy.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
+      return copy.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
     default:
       return copy;
   }

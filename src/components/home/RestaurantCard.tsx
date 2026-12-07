@@ -29,7 +29,7 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${restaurant.name}, ${restaurant.cuisine}, rated ${restaurant.rating}, ${restaurant.deliveryTime}, ${fee} delivery`}
+      accessibilityLabel={`${restaurant.name}, ${restaurant.cuisine}, ${restaurant.rating == null ? '' : `rated ${restaurant.rating.toFixed(1)}, `}${restaurant.deliveryTime}, ${fee} delivery`}
       style={[styles.card, { backgroundColor: colors[tint] }, elevation('card', colors.shadow)]}
     >
       {/* Soft halo behind the dish */}
@@ -84,7 +84,9 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
         </View>
 
         <View style={styles.metaRow}>
-          <Meta icon="star" iconColor={colors.star} text={restaurant.rating} />
+          {restaurant.rating != null ? (
+            <Meta icon="star" iconColor={colors.star} text={restaurant.rating.toFixed(1)} />
+          ) : null}
           <Meta icon="bicycle" text={fee} />
         </View>
       </View>
