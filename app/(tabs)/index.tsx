@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ import { DishCard } from '../../src/components/home/DishCard';
 import { RestaurantCard } from '../../src/components/home/RestaurantCard';
 import { FeaturedBanner } from '../../src/components/home/FeaturedBanner';
 import { restaurants } from '../../src/data/restaurants';
+import { reviewSummaries, type ReviewSummary } from '../../src/lib/reviews';
 import {
   categoryTiles,
   quickPicks,
@@ -35,6 +36,7 @@ const SORTS: { key: SortKey; label: string; icon: keyof typeof Ionicons.glyphMap
   { key: 'recommended', label: 'Recommended', icon: 'sparkles-outline' },
   { key: 'fastest', label: 'Fastest', icon: 'flash-outline' },
   { key: 'nearest', label: 'Nearest', icon: 'navigate-outline' },
+  { key: 'rating', label: 'Top rated', icon: 'star-outline' },
 ];
 
 export default function HomeScreen() {
@@ -44,19 +46,34 @@ export default function HomeScreen() {
   const [searchText, setSearchText] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>('recommended');
+  const [ratings, setRatings] = useState<Record<string, ReviewSummary>>({});
   const user = useAuthStore((s) => s.currentUser);
   const defaultAddress = useAddressStore((s) => s.defaultAddress);
   const { orders: activeOrders, dismiss } = useOrderTracking();
+
+  useEffect(() => {
+    let active = true;
+    void reviewSummaries().then((rows) => {
+      if (active) setRatings(Object.fromEntries(rows.map((row) => [row.merchant_id, row])));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const listedRestaurants = useMemo(() => restaurants.map((restaurant) => ({
+    ...restaurant,
+    rating: ratings[restaurant.id]?.average_rating ?? null,
+    reviewCount: ratings[restaurant.id]?.review_count ?? 0,
+  })), [ratings]);
 
   const tiles = useMemo(() => categoryTiles(), []);
   // Spotlight the quickest kitchen that's taking orders.
   const spotlight = useMemo(
     () =>
       sortRestaurants(
-        restaurants.filter((r) => r.hasMenu),
+        listedRestaurants.filter((r) => r.hasMenu),
         'fastest',
       )[0],
-    [],
+    [listedRestaurants],
   );
   const picks = useMemo(() => quickPicks(), []);
 
@@ -64,8 +81,9 @@ export default function HomeScreen() {
   const query = searchText.trim() || category || '';
   const searching = query.length > 0;
   const restaurantResults = useMemo(
-    () => sortRestaurants(searchRestaurants(query), sort),
-    [query, sort],
+    () => sortRestaurants(searchRestaurants(query).map((restaurant) =>
+      listedRestaurants.find((listed) => listed.id === restaurant.id) ?? restaurant), sort),
+    [query, sort, listedRestaurants],
   );
   const dishResults = useMemo(() => searchDishes(query), [query]);
 
@@ -245,7 +263,7 @@ export default function HomeScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chips}
             >
-              {SORTS.filter((s) => s.key !== 'rating' || restaurants.some((r) => r.rating != null)).map((s) => (
+              {SORTS.filter((s) => s.key !== 'rating' || listedRestaurants.some((r) => r.rating != null)).map((s) => (
                 <Chip
                   key={s.key}
                   label={s.label}

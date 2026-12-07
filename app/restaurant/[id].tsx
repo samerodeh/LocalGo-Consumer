@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -25,6 +25,8 @@ import { FeaturedItemCard } from '../../src/components/menu/FeaturedItemCard';
 import { ItemDetailSheet } from '../../src/components/menu/ItemDetailSheet';
 import { FloatingCartBar } from '../../src/components/menu/FloatingCartBar';
 import { restaurantById } from '../../src/data/restaurants';
+import { API_URL } from '../../src/lib/api';
+import { merchantReviews, type PublicReview } from '../../src/lib/reviews';
 import { menuCategoriesForRestaurant, menuItemsForRestaurant } from '../../src/data/menu';
 import type { MenuItem } from '../../src/types';
 import { useCartStore } from '../../src/store/cartStore';
@@ -40,6 +42,19 @@ export default function RestaurantMenuScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const restaurant = restaurantById(String(id));
+  const [reviewData, setReviewData] = useState<{
+    average_rating: number | null; review_count: number; reviews: PublicReview[];
+  } | null>(null);
+
+  useEffect(() => {
+    setReviewData(null);
+    if (!restaurant) return;
+    let active = true;
+    void merchantReviews(restaurant.id).then((data) => {
+      if (active) setReviewData(data);
+    }).catch(() => { if (active) setReviewData(null); });
+    return () => { active = false; };
+  }, [restaurant?.id]);
 
   const lines = useCartStore((s) => s.lines);
   const add = useCartStore((s) => s.add);
@@ -207,16 +222,16 @@ export default function RestaurantMenuScreen() {
 
           {/* Info strip, DoorDash style */}
           <View style={styles.infoStrip}>
-            {restaurant.rating != null ? (
+            {reviewData?.average_rating != null ? (
               <>
                 <InfoCell
                   top={
                     <View style={styles.inline}>
                       <Ionicons name="star" size={14} color={colors.star} />
-                      <Text style={styles.infoTop}>{restaurant.rating.toFixed(1)}</Text>
+                      <Text style={styles.infoTop}>{reviewData.average_rating.toFixed(1)}</Text>
                     </View>
                   }
-                  bottom={`${restaurant.reviewCount} ratings`}
+                  bottom={`${reviewData.review_count} ratings`}
                   styles={styles}
                 />
                 <View style={styles.infoDivider} />
@@ -370,6 +385,23 @@ export default function RestaurantMenuScreen() {
             />
           </View>
         )}
+        {API_URL && reviewData ? (
+          <View style={{ paddingHorizontal: space.lg, paddingTop: space.xxl, gap: space.md }}>
+            <DisplayText size={26} weight="bold">Customer reviews</DisplayText>
+            {reviewData.reviews.length === 0 ? (
+              <Text style={{ color: colors.textLight }}>No completed-order reviews yet.</Text>
+            ) : reviewData.reviews.map((review, index) => (
+              <View key={`${review.created_at}-${index}`} style={{
+                backgroundColor: colors.white, borderRadius: radius.lg, padding: space.lg, gap: space.sm,
+              }}>
+                <Text style={{ color: colors.navy, fontWeight: '700' }}>
+                  {'★'.repeat(review.rating)} · {new Date(review.created_at).toLocaleDateString()}
+                </Text>
+                {review.comment ? <Text style={{ color: colors.navy }}>{review.comment}</Text> : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* Floating back button over the hero (the sticky header takes over once scrolled) */}

@@ -7,6 +7,7 @@ import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
 import { OrderReceipt } from '../../src/components/OrderReceipt';
+import { OrderReviewCard } from '../../src/components/OrderReviewCard';
 import { GradientButton } from '../../src/components/GradientButton';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { IconButton } from '../../src/components/ui/IconButton';
@@ -153,6 +154,7 @@ export default function OrderDetailScreen() {
         ) : null}
 
         <OrderReceipt order={order} />
+        <OrderReviewCard order={order} />
 
         {/* Chat only exists once a driver has claimed the order — before that
             there's no one on the other end of the thread. */}
