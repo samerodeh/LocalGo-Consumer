@@ -50,5 +50,8 @@ as a sample.
   prohibit pushing without a later explicit change to that instruction.
 - SMTP sender and customer push token setup are required for live progress mail
   and notifications. A physical Android build is required for native acceptance.
-- Public proof-photo URLs are still accessible to anyone who has a URL. Move
-  to a private bucket with time-limited access before promising photo privacy.
+- Proof-photo clients now request one-hour signed URLs and mail uses an
+  authenticated Storage read. The private-bucket migration is staged but not
+  applied: the connected bucket still reports `public=true`. Deploy both apps
+  and backend, then apply `20261208040000_private_order_photos.sql` and verify
+  customer/driver access plus denied anonymous access before promising privacy.

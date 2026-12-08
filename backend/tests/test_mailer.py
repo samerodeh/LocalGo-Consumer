@@ -39,6 +39,7 @@ class Res:
 @pytest.fixture
 def email_on(monkeypatch):
     monkeypatch.setattr(config, "SUPABASE_URL", "https://supabase.example")
+    monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "service_stub")
     monkeypatch.setattr(config, "EMAIL_CONFIGURED", True)
     monkeypatch.setattr(config, "SMTP_HOST", "smtp.example")
     monkeypatch.setattr(config, "SMTP_PORT", 587)
@@ -61,6 +62,8 @@ def sent(monkeypatch):
 def photo_ok(monkeypatch):
     class FakeClient:
         async def get(self, url, **kw):
+            assert "/storage/v1/object/authenticated/order-photos/" in url
+            assert kw["headers"]["apikey"] == "service_stub"
             return Res(200, b"\xff\xd8\xff-jpeg-bytes", {"content-type": "image/jpeg"})
 
     monkeypatch.setattr(mailer, "client", FakeClient())
@@ -96,8 +99,7 @@ def test_the_photo_actually_rides_along(email_on, sent, photo_ok):
 
 
 def test_an_unreachable_photo_still_sends_the_email(email_on, sent, monkeypatch):
-    """A dead CDN shouldn't cost the customer the 'your order is on the way'
-    message; the HTML falls back to linking the public bucket URL."""
+    """A failed Storage read still sends progress without leaking a public URL."""
 
     class Failing:
         async def get(self, url, **kw):
@@ -107,7 +109,8 @@ def test_an_unreachable_photo_still_sends_the_email(email_on, sent, monkeypatch)
     ok = asyncio.run(send_pickup_photo_email("customer@example.com", ORDER, PHOTO_URL))
     assert ok is True
     body = sent[0].get_body(preferencelist=("html")).get_content()
-    assert PHOTO_URL in body
+    assert PHOTO_URL not in body
+    assert "Track it live in the app" in body
 
 
 def test_an_oversized_photo_is_not_attached(email_on, sent, monkeypatch):

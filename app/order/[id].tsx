@@ -12,6 +12,7 @@ import { GradientButton } from '../../src/components/GradientButton';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { IconButton } from '../../src/components/ui/IconButton';
 import { OrderProgressBar } from '../../src/components/ui/OrderProgressBar';
+import { OrderProofImage } from '../../src/components/OrderProofImage';
 import { useOrdersStore } from '../../src/store/ordersStore';
 import { isInFlight, placedAtLabel, statusPresentation } from '../../src/lib/orderFormat';
 import type { DeliveryStatus, OrderRecord } from '../../src/types';
@@ -134,11 +135,7 @@ export default function OrderDetailScreen() {
         {order.pickupPhotoURL ? (
           <View style={styles.photoCard}>
             <Text style={styles.photoLabel}>Your order at pickup</Text>
-            <Image
-              source={{ uri: order.pickupPhotoURL }}
-              style={styles.photo}
-              resizeMode="cover"
-            />
+            <OrderProofImage reference={order.pickupPhotoURL} orderId={order.id} style={styles.photo} />
             <Text style={styles.photoHint}>
               Your driver took this when they collected your order. We emailed you a copy.
             </Text>
@@ -148,7 +145,7 @@ export default function OrderDetailScreen() {
         {order.dropoffPhotoURL ? (
           <View style={styles.photoCard}>
             <Text style={styles.photoLabel}>Your order at drop-off</Text>
-            <Image source={{ uri: order.dropoffPhotoURL }} style={styles.photo} resizeMode="cover" />
+            <OrderProofImage reference={order.dropoffPhotoURL} orderId={order.id} style={styles.photo} />
             <Text style={styles.photoHint}>Your driver took this photo when they delivered your order.</Text>
           </View>
         ) : null}

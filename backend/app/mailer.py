@@ -57,15 +57,18 @@ async def customer_email(customer_id: str) -> str | None:
 async def _fetch_photo(url: str) -> tuple[bytes, str] | None:
     """Download the proof photo so it can ride along as a real attachment.
 
-    The `order-photos` bucket is public, so no auth is needed. Returns None on
-    any failure — the email still goes out, just with a link instead.
+    The service role reads through Storage's authenticated endpoint so the
+    bucket can be private. Returns None on failure; no public link is emailed.
     """
     allowed_prefix = f"{config.SUPABASE_URL}/storage/v1/object/public/order-photos/"
     if not url.startswith(allowed_prefix):
         print("[mailer] ignored photo outside LocalGO storage")
         return None
+    if not config.SUPABASE_SERVICE_ROLE_KEY:
+        return None
+    private_url = f"{config.SUPABASE_URL}/storage/v1/object/authenticated/order-photos/{url[len(allowed_prefix):]}"
     try:
-        res = await client.get(url, timeout=20.0)
+        res = await client.get(private_url, headers=headers(service=True), timeout=20.0)
     except httpx.HTTPError as exc:
         print(f"[mailer] photo fetch failed: {exc}")
         return None
@@ -103,9 +106,7 @@ def _body_html(order: dict[str, Any], photo_url: str | None, attached: bool) -> 
         if eta
         else ""
     )
-    # cid: only resolves when the bytes actually rode along; otherwise point the
-    # <img> straight at the public bucket URL so the mail still shows a photo.
-    img_src = "cid:pickupphoto" if attached else escape(photo_url or "", quote=True)
+    img_src = "cid:pickupphoto" if attached else ""
     photo_block = (
         f"<img src='{img_src}' alt='Your order at pickup' "
         f"style='width:100%;max-width:520px;border-radius:12px;display:block' />"
@@ -160,7 +161,7 @@ async def send_pickup_photo_email(
     message.set_content(
         f"Your driver picked up {order.get('order_number', 'your order')} from "
         f"{order.get('restaurant_name', 'the restaurant')} and is on the way. "
-        "The photo of your order is attached."
+        "Your photo is attached if available, and is always in your LocalGO order details."
     )
     message.add_alternative(_body_html(order, photo_url, attached=photo is not None), subtype="html")
 
@@ -200,12 +201,10 @@ async def send_delivery_progress_email(
     else:
         subject = f"Your LocalGO order {number} has been delivered"
         heading = "Your order has been delivered"
-        message = "Your driver dropped off your order. The delivery photo is below and in your LocalGO order details."
+        message = "Your driver dropped off your order. See the delivery photo in your LocalGO order details."
 
     photo = await _fetch_photo(photo_url) if status == "delivered" and photo_url else None
-    image = "<img src='cid:deliveryphoto' alt='Delivery proof' style='width:100%;max-width:520px;border-radius:12px'>" if photo else (
-        f"<a href='{escape(photo_url, quote=True)}'>View the delivery photo</a>" if photo_url else ""
-    )
+    image = "<img src='cid:deliveryphoto' alt='Delivery proof' style='width:100%;max-width:520px;border-radius:12px'>" if photo else ""
     message_obj = EmailMessage()
     message_obj["Subject"] = subject
     message_obj["From"] = formataddr((config.SMTP_FROM_NAME, config.SMTP_FROM))

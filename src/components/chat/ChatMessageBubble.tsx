@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { radius } from '../../theme/theme';
 import { useTheme, type ThemePalette } from '../../theme/ThemeContext';
 import type { Message } from '../../types';
+import { OrderProofImage } from '../OrderProofImage';
 
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -16,12 +17,7 @@ export function ChatMessageBubble({ message, mine }: { message: Message; mine: b
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}>
       <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
         {message.imageUrl ? (
-          <Image
-            source={{ uri: message.imageUrl }}
-            style={styles.photo}
-            resizeMode="cover"
-            accessibilityLabel="Delivery photo"
-          />
+          <OrderProofImage reference={message.imageUrl} orderId={message.orderId} style={styles.photo} />
         ) : null}
         {message.body ? (
           <Text
