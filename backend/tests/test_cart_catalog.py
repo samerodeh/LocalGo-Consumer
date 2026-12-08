@@ -6,7 +6,13 @@ from pathlib import Path
 from app import pricing
 
 
-def test_public_catalog_matches_cart_pricing_and_current_product_ids(client):
+def test_public_catalog_matches_cart_pricing_and_only_published_merchants(client, monkeypatch):
+    from app.routers import catalog
+
+    async def directory():
+        return {'merchants': [{'id': 'al-taib', 'merchant_type': 'restaurant'}]}
+
+    monkeypatch.setattr(catalog, 'public_directory', directory)
     response = client.get('/v1/catalog/products')
     assert response.status_code == 200
     products = {item['product_id']: item for item in response.json()}
@@ -14,7 +20,9 @@ def test_public_catalog_matches_cart_pricing_and_current_product_ids(client):
     assert products['cheese-pizza-slice']['description'] == 'Sauce, mozzarella.'
     assert products['coke']['category'] == 'Drinks'
     assert 'ck-catering-10' not in products
-    assert len(products) == len(pricing.PRICES) == 145
+    assert 'ck-hummus' not in products
+    assert len(products) == sum(1 for item in json.loads((Path(pricing.__file__).parent / 'menu_prices.json').read_text(encoding='utf-8'))
+                                if item['merchant_id'] == 'al-taib')
 
 
 def test_cart_catalog_covers_prices_with_explicit_merchant_ids():

@@ -31,6 +31,11 @@ new backend directory route; deploy the backend and attach verified merchant
 owners before releasing the new app. The local backend public endpoint was checked
 against the connected development database, but owner and admin routes still need
 real staff and merchant sessions for connected acceptance.
+The local canonical signed-in Goer product endpoint returns 73 Al Taib products
+and zero draft Château Kabab products; the unauthenticated merchant order inbox
+returns 401. The canonical catalog now filters to published restaurants;
+the separate guest Goer fixture still contains Château Kabab and needs alignment
+before that service is offered publicly.
 
 ## Release dependencies
 
