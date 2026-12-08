@@ -7,6 +7,7 @@ fastapi==0.139.2
 uvicorn==0.51.0
 httpx==0.28.1
 python-dotenv==1.2.2
+tzdata==2026.6  # IANA Montreal hours on Windows and minimal containers.
 
 # Checkout. Server-side only — creates PaymentIntents and verifies them before
 # an order is recorded (app/routers/payments.py, app/pricing.py).

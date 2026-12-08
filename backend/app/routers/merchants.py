@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -20,6 +21,8 @@ PUBLIC_FIELDS = ("id,name,cuisine,address,merchant_type,local_business_opt_in,"
 OWNER_FIELDS = f"{PUBLIC_FIELDS},publication_status,updated_at"
 ADMIN_FIELDS = f"{OWNER_FIELDS},owner_id"
 DAYS = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+MONTREAL = ZoneInfo("America/Toronto")
 
 
 def _ready() -> None:
@@ -27,18 +30,33 @@ def _ready() -> None:
         raise HTTPException(503, "Merchant directory is not configured")
 
 
+def _open_now(hours: dict | None, at: datetime | None = None) -> bool:
+    """Hours are Montreal wall time; a missing schedule means not configured."""
+    if hours is None:
+        return True
+    local = (at or datetime.now(timezone.utc)).astimezone(MONTREAL)
+    now = local.strftime("%H:%M")
+    try:
+        windows = hours.get(WEEKDAYS[local.weekday()], [])
+        return any(window["open"] <= now < window["close"] for window in windows)
+    except (AttributeError, KeyError, TypeError):
+        return False
+
+
 async def require_orderable(merchant_id: str) -> None:
     """Do not start a charge for a draft or unsupported merchant."""
     _ready()
     response = await client.get(
         f"{REST_URL}/localgo_merchants", headers=headers(service=True),
-        params={"id": f"eq.{merchant_id}", "select": "publication_status,merchant_type", "limit": "1"},
+        params={"id": f"eq.{merchant_id}", "select": "publication_status,merchant_type,opening_hours", "limit": "1"},
     )
     if response.status_code != 200:
         raise HTTPException(503, "Could not check merchant availability")
     rows = response.json()
     if not rows or rows[0].get("publication_status") != "published" or rows[0].get("merchant_type") != "restaurant":
         raise HTTPException(409, "This merchant is not taking LocalGO orders yet")
+    if not _open_now(rows[0].get("opening_hours")):
+        raise HTTPException(409, "This merchant is closed right now. Please return during its opening hours.")
 
 
 class HourWindow(BaseModel):
@@ -90,7 +108,8 @@ async def public_directory():
     )
     if response.status_code != 200:
         raise HTTPException(503, "Could not load merchants")
-    return {"merchants": response.json()}
+    return {"merchants": [{**row, "is_open": _open_now(row.get("opening_hours"))}
+                         for row in response.json()]}
 
 
 @router.get("/mine")

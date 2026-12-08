@@ -1,6 +1,7 @@
 """Merchant publication and owner edits never trust a client owner ID."""
 
 import asyncio
+from datetime import datetime, timezone
 from uuid import UUID
 
 import pytest
@@ -59,7 +60,7 @@ def edit():
 def test_public_directory_queries_only_published_profiles(monkeypatch):
     db = setup(monkeypatch, [{"id": "al-taib", "name": "Al Taib"}])
     result = asyncio.run(merchants.public_directory())
-    assert result["merchants"] == [{"id": "al-taib", "name": "Al Taib"}]
+    assert result["merchants"] == [{"id": "al-taib", "name": "Al Taib", "is_open": True}]
     assert db.reads[0]["publication_status"] == "eq.published"
     assert "owner_id" not in db.reads[0]["select"]
 
@@ -119,6 +120,23 @@ def test_invalid_hours_and_ownership_claim_are_rejected():
         merchants.OwnerEdit(**edit().model_dump(), owner_id=OWNER)
     with pytest.raises(ValidationError):
         merchants.AdminEdit(owner_id=None, publication_status="published")
+
+
+def test_montreal_hours_include_opening_and_exclude_closing_and_closed_days():
+    hours = {"tue": [{"open": "09:00", "close": "17:00"}]}
+    assert merchants._open_now(hours, datetime(2026, 12, 8, 14, 0, tzinfo=timezone.utc))
+    assert not merchants._open_now(hours, datetime(2026, 12, 8, 22, 0, tzinfo=timezone.utc))
+    assert merchants._open_now(hours, datetime(2026, 7, 7, 13, 0, tzinfo=timezone.utc))
+    assert not merchants._open_now(hours, datetime(2026, 12, 9, 14, 0, tzinfo=timezone.utc))
+
+
+def test_closed_restaurant_cannot_start_payment(monkeypatch):
+    setup(monkeypatch, [{"publication_status": "published", "merchant_type": "restaurant",
+                        "opening_hours": {}}])
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.require_orderable("al-taib"))
+    assert error.value.status_code == 409
+    assert "closed" in error.value.detail
 
 
 @pytest.mark.parametrize("row,allowed", [

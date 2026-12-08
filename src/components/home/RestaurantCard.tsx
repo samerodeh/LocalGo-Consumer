@@ -29,7 +29,7 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={restaurant.hasMenu
+      accessibilityLabel={restaurant.hasMenu && !restaurant.isOpen ? `${restaurant.name}, closed now. Open menu` : restaurant.hasMenu
         ? `${restaurant.name}, ${restaurant.cuisine}, ${restaurant.rating == null ? '' : `rated ${restaurant.rating.toFixed(1)}, `}${restaurant.deliveryTime}, ${fee} delivery`
         : `${restaurant.name}, ${restaurant.cuisine}, ordering coming soon`}
       style={[styles.card, { backgroundColor: colors[tint] }, elevation('card', colors.shadow)]}
@@ -71,7 +71,7 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
           <View style={[styles.pill, { backgroundColor: colors.navy }]}>
             <Ionicons name="time" size={12} color={colors.offWhite} />
             <Text style={[styles.pillText, { color: colors.offWhite }]}>
-              {restaurant.hasMenu ? restaurant.deliveryTime : 'Coming soon'}
+              {restaurant.hasMenu ? restaurant.isOpen ? restaurant.deliveryTime : 'Closed' : 'Coming soon'}
             </Text>
           </View>
         </View>

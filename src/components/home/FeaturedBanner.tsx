@@ -26,7 +26,9 @@ export function FeaturedBanner({ restaurant, onPress }: Props) {
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${restaurant.name}, delivered in about ${restaurant.deliveryTime}. Open menu`}
+      accessibilityLabel={restaurant.isOpen
+        ? `${restaurant.name}, delivered in about ${restaurant.deliveryTime}. Open menu`
+        : `${restaurant.name}, closed now. Open menu`}
       style={styles.wrap}
     >
       <LinearGradient
@@ -52,7 +54,7 @@ export function FeaturedBanner({ restaurant, onPress }: Props) {
           <View style={styles.etaRow}>
             <Ionicons name="flash" size={13} color={colors.orangeLight} />
             <Text style={[styles.eta, { color: colors.orangeLight }]}>
-              About {restaurant.deliveryTime} to your door
+              {restaurant.isOpen ? `About ${restaurant.deliveryTime} to your door` : 'Closed right now'}
             </Text>
           </View>
           <DisplayText size={40} weight="black" color={colors.heroText} numberOfLines={1}>

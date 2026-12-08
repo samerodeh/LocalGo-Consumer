@@ -11,6 +11,7 @@ export interface PublishedMerchant {
   merchant_type: 'restaurant' | 'grocery' | 'retail';
   local_business_opt_in: boolean;
   opening_hours: Restaurant['openingHours'];
+  is_open?: boolean;
   delivery_eta_minutes: number | null;
   delivery_fee_cents: number;
 }
@@ -95,6 +96,7 @@ export function merchantListing(profile: PublishedMerchant): Restaurant {
     merchantType: profile.merchant_type,
     localBusinessOptIn: profile.local_business_opt_in,
     openingHours: profile.opening_hours,
+    isOpen: profile.is_open ?? true,
     logoURL: template?.logoURL ?? null,
     heroImageURL: template?.heroImageURL ?? null,
     heroIcon: template?.heroIcon ?? 'storefront',

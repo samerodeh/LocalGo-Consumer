@@ -116,10 +116,15 @@ export default function RestaurantMenuScreen() {
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [stuck, setStuck] = useState(false);
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
+  const [closedNotice, setClosedNotice] = useState(false);
   const TAB_BAR_H = 56 + insets.top + 44;
 
   const heroCutout = photoFit(restaurant?.heroImageURL ?? null) === 'contain';
   const quantityOf = (itemId: string) => lines.find((l) => l.item.id === itemId)?.quantity ?? 0;
+  const addIfOpen = (item: MenuItem, quantity = 1) => {
+    if (!restaurant?.isOpen) { setClosedNotice(true); return; }
+    for (let i = 0; i < quantity; i++) add(item, restaurant.id);
+  };
 
   if (profile === undefined) {
     return <View style={[styles.container, styles.centered]}><ActivityIndicator color={colors.orange} /></View>;
@@ -273,6 +278,12 @@ export default function RestaurantMenuScreen() {
             />
           </View>
           <CartNotice />
+          {!restaurant.isOpen ? <Text style={{ color: colors.navy, marginTop: space.md, fontWeight: '700' }}>
+            Closed right now. You can browse the menu and return during opening hours.
+          </Text> : null}
+          {closedNotice ? <Text style={{ color: colors.navy, marginTop: space.sm }}>
+            Ordering is unavailable while this restaurant is closed.
+          </Text> : null}
 
           {restaurant.hasMenu && featured.length > 0 ? (
             <View style={{ marginTop: space.xxl }}>
@@ -290,7 +301,7 @@ export default function RestaurantMenuScreen() {
                     key={item.id}
                     item={item}
                     quantity={quantityOf(item.id)}
-                    onAdd={() => add(item, restaurant.id)}
+                    onAdd={() => addIfOpen(item)}
                     onRemove={() => decrement(item)}
                     onOpen={() => setSelectedItem(item)}
                   />
@@ -390,7 +401,7 @@ export default function RestaurantMenuScreen() {
                     <MenuItemRow
                       item={item}
                       quantity={quantityOf(item.id)}
-                      onAdd={() => add(item, restaurant.id)}
+                      onAdd={() => addIfOpen(item)}
                       onRemove={() => decrement(item)}
                       onOpen={() => setSelectedItem(item)}
                     />
@@ -445,9 +456,7 @@ export default function RestaurantMenuScreen() {
       <ItemDetailSheet
         item={selectedItem}
         onClose={() => setSelectedItem(null)}
-        onAdd={(item, quantity) => {
-          for (let i = 0; i < quantity; i++) add(item, restaurant.id);
-        }}
+        onAdd={(item, quantity) => addIfOpen(item, quantity)}
       />
     </View>
   );
