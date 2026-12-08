@@ -10,6 +10,7 @@ export interface SupportCase {
   status: 'open' | 'in_review' | 'resolved';
   resolution_note: string | null;
   created_at: string;
+  refund: { status: 'pending' | 'succeeded' | 'failed'; amount_cents: number } | null;
 }
 export interface StaffCase extends SupportCase { customer_id: string }
 
@@ -54,4 +55,8 @@ export async function transitionSupportCase(id: string, status: 'in_review' | 'r
   return request(`/staff/cases/${encodeURIComponent(id)}/transition`, {
     method: 'POST', body: JSON.stringify({ status, note }),
   });
+}
+
+export async function refundSupportCase(id: string): Promise<{ status: 'pending' | 'succeeded'; amount_cents: number }> {
+  return request(`/staff/cases/${encodeURIComponent(id)}/refund`, { method: 'POST' });
 }

@@ -1,8 +1,10 @@
 """Private support cases scoped to the verified customer identity."""
 
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
+import stripe
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
@@ -14,6 +16,22 @@ router = APIRouter(prefix="/v1/support", tags=["support"])
 Customer = Annotated[CustomerSession, Depends(require_customer)]
 FIELDS = "id,order_id,category,message,status,resolution_note,created_at,updated_at"
 STAFF_FIELDS = f"{FIELDS},customer_id"
+
+
+async def _with_refunds(rows: list[dict]) -> list[dict]:
+    if not rows:
+        return rows
+    response = await client.get(
+        f"{REST_URL}/localgo_support_refunds", headers=headers(service=True),
+        params={"case_id": f"in.({','.join(row['id'] for row in rows)})",
+                "select": "case_id,status,amount_cents"},
+    )
+    if response.status_code != 200:
+        raise HTTPException(503, "Could not load refund status")
+    by_case = {row["case_id"]: row for row in response.json()}
+    return [{**row, "refund": ({"status": by_case[row["id"]]["status"],
+                                "amount_cents": by_case[row["id"]]["amount_cents"]}
+                               if row["id"] in by_case else None)} for row in rows]
 
 
 def require_staff(customer: Customer) -> CustomerSession:
@@ -54,7 +72,7 @@ async def list_cases(customer: Customer):
     )
     if response.status_code != 200:
         raise HTTPException(503, "Could not load support cases")
-    return {"cases": response.json()}
+    return {"cases": await _with_refunds(response.json())}
 
 
 @router.post("/cases", status_code=201)
@@ -103,7 +121,7 @@ async def staff_cases(staff: Staff, status: Literal["open", "in_review", "resolv
                                 headers=headers(service=True), params=params)
     if response.status_code != 200:
         raise HTTPException(503, "Could not load staff cases")
-    return {"cases": response.json()}
+    return {"cases": await _with_refunds(response.json())}
 
 
 @router.post("/staff/cases/{case_id}/transition")
@@ -123,3 +141,66 @@ async def staff_transition(case_id: UUID, body: TransitionInput, staff: Staff):
     if not rows:
         raise HTTPException(404, "Support case not found")
     return rows[0]
+
+
+def require_admin(staff: Staff) -> CustomerSession:
+    if staff.app_metadata.get("localgo_role") != "admin":
+        raise HTTPException(403, "Admin access required for refunds")
+    return staff
+
+
+Admin = Annotated[CustomerSession, Depends(require_admin)]
+
+
+@router.post("/staff/cases/{case_id}/refund")
+async def refund_case(case_id: UUID, admin: Admin):
+    """Issue or reconcile one full refund. Never accept an amount or PI from the app."""
+    _ready()
+    if not config.STRIPE_CONFIGURED:
+        raise HTTPException(503, "Refunds are not configured")
+    stripe.api_key = config.STRIPE_SECRET_KEY
+    claim = await client.post(
+        f"{REST_URL}/rpc/localgo_support_refund_claim", headers=headers(service=True),
+        json={"p_case_id": str(case_id), "p_actor_id": str(admin.user_id)},
+    )
+    if claim.status_code == 400:
+        raise HTTPException(409, "This case is not eligible for a refund")
+    if claim.status_code not in (200, 201) or not claim.json():
+        raise HTTPException(503, "Could not reserve the refund")
+    refund = claim.json()[0]
+    if refund["status"] == "succeeded":
+        return {"status": "succeeded", "amount_cents": refund["amount_cents"]}
+    if refund["status"] == "failed":
+        raise HTTPException(409, "Stripe marked this refund failed. Reconcile it with support.")
+
+    try:
+        if refund["stripe_refund_id"]:
+            stripe_result = stripe.Refund.retrieve(refund["stripe_refund_id"])
+        else:
+            created = datetime.fromisoformat(refund["created_at"].replace("Z", "+00:00"))
+            if datetime.now(timezone.utc) - created > timedelta(hours=23):
+                raise HTTPException(409, "Refund reservation needs manual reconciliation.")
+            intent = stripe.PaymentIntent.retrieve(refund["payment_intent_id"])
+            if intent.status != "succeeded" or intent.amount != refund["amount_cents"] or intent.currency.lower() != "cad":
+                raise HTTPException(409, "Paid amount does not match the order. Refund needs manual review.")
+            stripe_result = stripe.Refund.create(
+                payment_intent=refund["payment_intent_id"],
+                amount=refund["amount_cents"],
+                metadata={"localgo_case_id": str(case_id), "localgo_order_id": refund["order_id"]},
+                idempotency_key=f"localgo-support-refund-{refund['order_id']}",
+            )
+    except stripe.StripeError:
+        raise HTTPException(502, "Stripe refund result is uncertain. Retry this same case.") from None
+
+    if stripe_result.status not in ("pending", "requires_action", "succeeded", "failed", "canceled"):
+        raise HTTPException(502, "Unknown Stripe refund status. Reconcile this case.")
+    status = "failed" if stripe_result.status in ("failed", "canceled") else (
+        "succeeded" if stripe_result.status == "succeeded" else "pending")
+    recorded = await client.post(
+        f"{REST_URL}/rpc/localgo_support_refund_record", headers=headers(service=True),
+        json={"p_refund_id": refund["id"], "p_actor_id": str(admin.user_id),
+              "p_stripe_refund_id": stripe_result.id, "p_status": status},
+    )
+    if recorded.status_code not in (200, 201) or not recorded.json():
+        raise HTTPException(503, "Stripe refund needs reconciliation; retry this same case.")
+    return {"status": status, "amount_cents": refund["amount_cents"]}

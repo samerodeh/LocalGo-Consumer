@@ -13,7 +13,7 @@ connected-service checks pass. Local code alone is not a release.
 | English, French and Arabic | English UI only | Every customer checkout/support screen translated, RTL checked on device |
 | Support local businesses | Owner-controlled opt-in field and conditional directory section built; no owner has opted in yet | Connected owner edit and public listing test without inferred claims |
 | Reviews and ratings | False listing ratings removed; delivered-order review UI, API, and restricted schema built | New paid order through delivery and review on device; moderation and abuse checks |
-| Support, complaints and refunds | Order-linked cases and app status screen; role-checked staff triage with audit log built; live refund process and staff account not configured | Staff account setup, customer status notification, documented refund decisions and live tests |
+| Support, complaints and refunds | Order-linked cases, staff triage, and admin-only full Stripe refund with one-per-order reservation, audit trail, idempotent retry, and customer-visible status built; no refund issued yet | Staff account setup, manual reconciliation playbook, customer push/email notification, and sandbox refund test on a real paid order |
 | Promotions, referrals and rewards | Admin-only draft values built; no customer offers or accounting yet | Published rules, eligibility, idempotent ledger and redemption tests |
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |
 | Scheduled delivery | Not implemented | Availability windows, cutoffs, reservations, dispatch timing, DST tests |

@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../src/theme/ThemeContext';
 import { radius, space } from '../src/theme/theme';
-import { listStaffCases, transitionSupportCase, type StaffCase } from '../src/lib/support';
+import { listStaffCases, refundSupportCase, supportStaffRole, transitionSupportCase, type StaffCase } from '../src/lib/support';
 
 export default function SupportDeskScreen() {
   const router = useRouter();
@@ -15,13 +15,28 @@ export default function SupportDeskScreen() {
   const [working, setWorking] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [role, setRole] = useState<'support' | 'admin' | null>(null);
+  const [confirmRefund, setConfirmRefund] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try { setCases(await listStaffCases()); setError(null); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load cases.'); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); void supportStaffRole().then(setRole); }, [refresh]);
+
+  const refund = async (entry: StaffCase) => {
+    if (!entry.refund && confirmRefund !== entry.id) { setConfirmRefund(entry.id); return; }
+    setWorking(entry.id);
+    setError(null);
+    try {
+      await refundSupportCase(entry.id);
+      setConfirmRefund(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not confirm the refund.');
+    } finally { setWorking(null); }
+  };
 
   const transition = async (entry: StaffCase, status: 'in_review' | 'resolved') => {
     const note = notes[entry.id]?.trim() ?? '';
@@ -32,8 +47,8 @@ export default function SupportDeskScreen() {
     setWorking(entry.id);
     setError(null);
     try {
-      const updated = await transitionSupportCase(entry.id, status, note);
-      setCases((previous) => previous.map((item) => item.id === entry.id ? updated : item));
+      await transitionSupportCase(entry.id, status, note);
+      await refresh();
       setNotes((previous) => ({ ...previous, [entry.id]: '' }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update the case.');
@@ -48,7 +63,7 @@ export default function SupportDeskScreen() {
       <Text style={[styles.heading, { color: colors.navy }]}>Support desk</Text>
     </View>
     <ScrollView contentContainerStyle={styles.content}>
-      <Text style={{ color: colors.textLight }}>Review customer requests and record a clear resolution. Refunds require a separate payment decision.</Text>
+      <Text style={{ color: colors.textLight }}>Review requests and record a clear resolution. Admins can issue one full refund for a paid order after review.</Text>
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
       {loading ? <ActivityIndicator color={colors.orange} /> : cases.length === 0 ?
         <Text style={{ color: colors.textLight }}>No cases to show.</Text> : cases.map((entry) =>
@@ -61,6 +76,17 @@ export default function SupportDeskScreen() {
           {entry.order_id ? <Text style={{ color: colors.textLight }}>Order {entry.order_id.slice(0, 8)}</Text> : null}
           <Text style={{ color: colors.navy }}>{entry.message}</Text>
           {entry.resolution_note ? <Text style={{ color: colors.navy }}>Resolution: {entry.resolution_note}</Text> : null}
+          {entry.refund ? <Text style={{ color: colors.navy }}>
+            Refund {entry.refund.status}: C${(entry.refund.amount_cents / 100).toFixed(2)}
+          </Text> : null}
+          {role === 'admin' && entry.order_id && entry.status === 'in_review' && (!entry.refund || entry.refund.status === 'pending') ?
+            <Pressable disabled={working !== null} onPress={() => void refund(entry)}
+              style={styles.action} accessibilityRole="button"
+              accessibilityLabel={entry.refund ? 'Check refund status' : confirmRefund === entry.id ? 'Confirm full refund' : 'Review full refund'}>
+              <Text style={{ color: colors.navy, fontWeight: '700' }}>
+                {entry.refund ? 'Check refund status' : confirmRefund === entry.id ? 'Confirm full refund' : 'Issue full refund'}
+              </Text>
+            </Pressable> : null}
           {entry.status !== 'resolved' ? <>
             <TextInput multiline maxLength={2000} value={notes[entry.id] ?? ''}
               onChangeText={(value) => setNotes((previous) => ({ ...previous, [entry.id]: value }))}

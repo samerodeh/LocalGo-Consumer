@@ -87,6 +87,10 @@ export default function SupportScreen() {
           <Text style={{ color: colors.textLight }}>{new Date(entry.created_at).toLocaleDateString()}</Text>
           <Text style={{ color: colors.navy }}>{entry.message}</Text>
           {entry.resolution_note ? <Text style={{ color: colors.navy }}>Update: {entry.resolution_note}</Text> : null}
+          {entry.refund ? <Text style={{ color: colors.navy }}>
+            Refund: {entry.refund.status === 'succeeded' ? 'issued' : entry.refund.status === 'failed' ? 'needs review' : 'processing'}
+            {' · '}C${(entry.refund.amount_cents / 100).toFixed(2)}
+          </Text> : null}
         </View>)}
     </ScrollView>
   </SafeAreaView>;
