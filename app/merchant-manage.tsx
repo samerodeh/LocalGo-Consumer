@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../src/theme/ThemeContext';
 import { radius, space } from '../src/theme/theme';
-import { myMerchants, saveMyMerchant, type ManagedMerchant } from '../src/lib/merchants';
+import { myMerchants, myMerchantOrders, saveMyMerchant, type ManagedMerchant, type MerchantOrder } from '../src/lib/merchants';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 type Hours = NonNullable<ManagedMerchant['opening_hours']>;
@@ -18,6 +18,8 @@ export default function MerchantManageScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, { cuisine: string; local: boolean; hours: Record<string, string> }>>({});
+  const [orders, setOrders] = useState<Record<string, MerchantOrder[]>>({});
+  const [orderErrors, setOrderErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setError(null);
@@ -25,6 +27,12 @@ export default function MerchantManageScreen() {
     try {
       const rows = await myMerchants();
       setMerchants(rows);
+      const orderResults = await Promise.allSettled(rows.map((row) => myMerchantOrders(row.id)));
+      setOrders(Object.fromEntries(rows.map((row, index) => [row.id,
+        orderResults[index].status === 'fulfilled' ? orderResults[index].value : [],
+      ])));
+      setOrderErrors(Object.fromEntries(rows.flatMap((row, index) =>
+        orderResults[index].status === 'rejected' ? [[row.id, 'Could not load paid orders.']] : [])));
       setEdits(Object.fromEntries(rows.map((row) => [row.id, {
         cuisine: row.cuisine,
         local: row.local_business_opt_in,
@@ -102,6 +110,18 @@ export default function MerchantManageScreen() {
             style={{ backgroundColor: colors.orange, borderRadius: radius.md, padding: space.md, alignItems: 'center' }}>
             <Text style={{ color: colors.white, fontWeight: '700' }}>{busy === merchant.id ? 'Saving…' : 'Save profile'}</Text>
           </Pressable>
+          <Text style={{ fontSize: 19, fontWeight: '800', color: colors.navy }}>Paid orders</Text>
+          <Text style={{ color: colors.textLight }}>The latest 100 orders. Customer addresses and payment details are hidden.</Text>
+          {orderErrors[merchant.id] ? <Text style={{ color: colors.danger }}>{orderErrors[merchant.id]}</Text> : null}
+          {!orders[merchant.id]?.length && !orderErrors[merchant.id] ?
+            <Text style={{ color: colors.textLight }}>No paid orders yet.</Text> : null}
+          {orders[merchant.id]?.map((order) => <View key={order.id}
+            style={{ borderTopWidth: 1, borderTopColor: colors.gray200, paddingTop: space.md, gap: space.xs }}>
+            <Text style={{ color: colors.navy, fontWeight: '700' }}>{order.order_number} · {order.delivery_status}</Text>
+            <Text style={{ color: colors.textLight }}>{new Date(order.created_at).toLocaleString()} · {order.item_count} items</Text>
+            <Text style={{ color: colors.navy }}>{order.items.join(', ')}</Text>
+            <Text style={{ color: colors.textLight }}>Customer total: ${Number(order.order_total).toFixed(2)} CAD, including fees and tip</Text>
+          </View>)}
         </View>;
       })}
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}

@@ -118,6 +118,31 @@ async def admin_directory(_admin: Admin):
     return {"merchants": response.json()}
 
 
+@router.get("/mine/{merchant_id}/orders")
+async def owner_orders(merchant_id: str, customer: Customer):
+    """Paid order inbox, with no customer address or payment details."""
+    _ready()
+    owned = await client.get(
+        f"{REST_URL}/localgo_merchants", headers=headers(service=True),
+        params={"id": f"eq.{merchant_id}", "owner_id": f"eq.{customer.user_id}",
+                "select": "id", "limit": "1"},
+    )
+    if owned.status_code != 200:
+        raise HTTPException(503, "Could not check merchant ownership")
+    if not owned.json():
+        raise HTTPException(404, "Merchant profile not found")
+    response = await client.get(
+        f"{REST_URL}/orders", headers=headers(service=True),
+        params={"merchant_id": f"eq.{merchant_id}",
+                "payment_intent_id": "not.is.null",
+                "select": "id,order_number,created_at,items,item_count,order_total,delivery_status",
+                "order": "created_at.desc", "limit": "100"},
+    )
+    if response.status_code != 200:
+        raise HTTPException(503, "Could not load merchant orders")
+    return {"orders": response.json()}
+
+
 @router.put("/mine/{merchant_id}")
 async def owner_update(merchant_id: str, body: OwnerEdit, customer: Customer):
     _ready()

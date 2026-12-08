@@ -96,6 +96,22 @@ def test_admin_directory_requires_role_and_includes_owner(monkeypatch):
     assert "owner_id" in db.reads[0]["select"]
 
 
+def test_owner_order_inbox_checks_owner_and_projects_minimal_paid_rows(monkeypatch):
+    db = setup(monkeypatch, [{"id": "al-taib"}])
+    result = asyncio.run(merchants.owner_orders("al-taib", customer()))
+    assert result["orders"] == [{"id": "al-taib"}]
+    assert db.reads[0]["owner_id"] == f"eq.{OWNER}"
+    assert db.reads[1]["payment_intent_id"] == "not.is.null"
+    assert "dropoff_address" not in db.reads[1]["select"]
+    assert "customer_id" not in db.reads[1]["select"]
+
+    db = setup(monkeypatch, [])
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.owner_orders("al-taib", customer(OTHER)))
+    assert error.value.status_code == 404
+    assert len(db.reads) == 1
+
+
 def test_invalid_hours_and_ownership_claim_are_rejected():
     with pytest.raises(ValidationError):
         merchants.HourWindow(open="20:00", close="09:00")
