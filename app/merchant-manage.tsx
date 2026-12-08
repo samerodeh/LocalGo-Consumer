@@ -4,7 +4,8 @@ import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../src/theme/ThemeContext';
 import { radius, space } from '../src/theme/theme';
-import { myMerchants, myMerchantOrders, saveMyMerchant, type ManagedMerchant, type MerchantOrder } from '../src/lib/merchants';
+import { myMerchants, myMerchantOrders, myMerchantSales, saveMyMerchant,
+  type ManagedMerchant, type MerchantOrder, type MerchantSales } from '../src/lib/merchants';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 type Hours = NonNullable<ManagedMerchant['opening_hours']>;
@@ -20,6 +21,7 @@ export default function MerchantManageScreen() {
   const [edits, setEdits] = useState<Record<string, { cuisine: string; local: boolean; hours: Record<string, string> }>>({});
   const [orders, setOrders] = useState<Record<string, MerchantOrder[]>>({});
   const [orderErrors, setOrderErrors] = useState<Record<string, string>>({});
+  const [sales, setSales] = useState<Record<string, MerchantSales>>({});
 
   const load = useCallback(async () => {
     setError(null);
@@ -27,12 +29,17 @@ export default function MerchantManageScreen() {
     try {
       const rows = await myMerchants();
       setMerchants(rows);
-      const orderResults = await Promise.allSettled(rows.map((row) => myMerchantOrders(row.id)));
+      const [orderResults, salesResults] = await Promise.all([
+        Promise.allSettled(rows.map((row) => myMerchantOrders(row.id))),
+        Promise.allSettled(rows.map((row) => myMerchantSales(row.id))),
+      ]);
       setOrders(Object.fromEntries(rows.map((row, index) => [row.id,
         orderResults[index].status === 'fulfilled' ? orderResults[index].value : [],
       ])));
       setOrderErrors(Object.fromEntries(rows.flatMap((row, index) =>
         orderResults[index].status === 'rejected' ? [[row.id, 'Could not load paid orders.']] : [])));
+      setSales(Object.fromEntries(rows.flatMap((row, index) =>
+        salesResults[index].status === 'fulfilled' ? [[row.id, salesResults[index].value]] : [])));
       setEdits(Object.fromEntries(rows.map((row) => [row.id, {
         cuisine: row.cuisine,
         local: row.local_business_opt_in,
@@ -111,6 +118,15 @@ export default function MerchantManageScreen() {
             <Text style={{ color: colors.white, fontWeight: '700' }}>{busy === merchant.id ? 'Saving…' : 'Save profile'}</Text>
           </Pressable>
           <Text style={{ fontSize: 19, fontWeight: '800', color: colors.navy }}>Paid orders</Text>
+          {sales[merchant.id] ? <View style={{ gap: space.xs }}>
+            <Text style={{ color: colors.navy, fontWeight: '700' }}>
+              {sales[merchant.id].paid_order_count} paid orders · ${Number(sales[merchant.id].gross_items_cents / 100).toFixed(2)} gross item value
+            </Text>
+            <Text style={{ color: colors.textLight }}>Before refunds, commission and settlement. Delivery fees and tips are excluded.</Text>
+            {sales[merchant.id].missing_breakdown_count > 0 ? <Text style={{ color: colors.textLight }}>
+              {sales[merchant.id].missing_breakdown_count} older paid orders have no verified item breakdown and are excluded.
+            </Text> : null}
+          </View> : <Text style={{ color: colors.textLight }}>Sales summary unavailable.</Text>}
           <Text style={{ color: colors.textLight }}>The latest 100 orders. Customer addresses and payment details are hidden.</Text>
           {orderErrors[merchant.id] ? <Text style={{ color: colors.danger }}>{orderErrors[merchant.id]}</Text> : null}
           {!orders[merchant.id]?.length && !orderErrors[merchant.id] ?

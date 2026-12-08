@@ -140,16 +140,7 @@ async def admin_directory(_admin: Admin):
 @router.get("/mine/{merchant_id}/orders")
 async def owner_orders(merchant_id: str, customer: Customer):
     """Paid order inbox, with no customer address or payment details."""
-    _ready()
-    owned = await client.get(
-        f"{REST_URL}/localgo_merchants", headers=headers(service=True),
-        params={"id": f"eq.{merchant_id}", "owner_id": f"eq.{customer.user_id}",
-                "select": "id", "limit": "1"},
-    )
-    if owned.status_code != 200:
-        raise HTTPException(503, "Could not check merchant ownership")
-    if not owned.json():
-        raise HTTPException(404, "Merchant profile not found")
+    await _require_owned(merchant_id, customer)
     response = await client.get(
         f"{REST_URL}/orders", headers=headers(service=True),
         params={"merchant_id": f"eq.{merchant_id}",
@@ -160,6 +151,32 @@ async def owner_orders(merchant_id: str, customer: Customer):
     if response.status_code != 200:
         raise HTTPException(503, "Could not load merchant orders")
     return {"orders": response.json()}
+
+
+async def _require_owned(merchant_id: str, customer: CustomerSession) -> None:
+    _ready()
+    owned = await client.get(
+        f"{REST_URL}/localgo_merchants", headers=headers(service=True),
+        params={"id": f"eq.{merchant_id}", "owner_id": f"eq.{customer.user_id}",
+                "select": "id", "limit": "1"},
+    )
+    if owned.status_code != 200:
+        raise HTTPException(503, "Could not check merchant ownership")
+    if not owned.json():
+        raise HTTPException(404, "Merchant profile not found")
+
+
+@router.get("/mine/{merchant_id}/sales")
+async def owner_sales(merchant_id: str, customer: Customer):
+    """Gross paid item value before refunds, commissions or settlement."""
+    await _require_owned(merchant_id, customer)
+    response = await client.post(
+        f"{REST_URL}/rpc/localgo_merchant_sales",
+        headers=headers(service=True), json={"p_merchant_id": merchant_id},
+    )
+    if response.status_code != 200 or not response.json():
+        raise HTTPException(503, "Could not load merchant sales")
+    return response.json()[0]
 
 
 @router.put("/mine/{merchant_id}")

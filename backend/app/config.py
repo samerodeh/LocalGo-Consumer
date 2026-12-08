@@ -86,6 +86,7 @@ PASSWORD_RESET_PUBLIC_URL = _env("PASSWORD_RESET_PUBLIC_URL").rstrip("/")
 PASSWORD_RESET_PEPPER = _env("PASSWORD_RESET_PEPPER")
 
 SERVER_CART_ENABLED = _env("SERVER_CART_ENABLED").lower() == "true"
+DEMO_ORDERS_ENABLED = _env("DEMO_ORDERS_ENABLED").lower() == "true"
 
 SUPABASE_CONFIGURED = bool(SUPABASE_URL and SUPABASE_ANON_KEY)
 # Every piece must be present: a half-configured mailer would raise inside the

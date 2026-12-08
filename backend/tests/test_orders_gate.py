@@ -163,6 +163,16 @@ def test_endpoint_rejects_unpaid_order(client, stripe_on, supabase_on, monkeypat
     assert r.status_code == 402
 
 
+def test_order_publish_fails_closed_without_payments(client, supabase_on):
+    r = client.post("/orders", json={
+        "restaurant_name": "Al Taib", "dropoff_address": "2125 Guy St, Montreal",
+        "latitude": 45.49, "longitude": -73.58,
+        "subtotal": 10, "delivery_fee": 5, "tip": 0, "total": 15,
+        "items": [{"name": "Cheese Pizza Slice", "quantity": 2}],
+    })
+    assert r.status_code == 503
+
+
 def test_paid_order_uses_server_items_and_verified_customer(client, stripe_on, supabase_on, monkeypatch):
     async def customer(_authorization):
         return CustomerSession(uuid.UUID(CUSTOMER_ID), "verified")
@@ -172,8 +182,10 @@ def test_paid_order_uses_server_items_and_verified_customer(client, stripe_on, s
         status_code = 201
     class Database:
         row = None
+        request_headers = None
         async def post(self, _url, **kwargs):
             self.row = kwargs["json"]
+            self.request_headers = kwargs["headers"]
             return Response()
     db = Database()
     monkeypatch.setattr(orders, "require_customer", customer)
@@ -192,7 +204,11 @@ def test_paid_order_uses_server_items_and_verified_customer(client, stripe_on, s
     assert db.row["merchant_id"] == "al-taib"
     assert db.row["restaurant_name"] == "Al Taib"
     assert db.row["order_total"] == 16.0
+    assert db.row["items_subtotal_cents"] == 1100
+    assert db.row["delivery_fee_cents"] == 500
+    assert db.row["tip_cents"] == 0
     assert db.row["items"] == [f"2× {pricing.name_for('cheese-pizza-slice')}"]
+    assert db.request_headers["apikey"] == "service_stub"
 
 
 @pytest.mark.parametrize("lat, lng, label", [

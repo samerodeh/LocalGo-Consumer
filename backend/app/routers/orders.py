@@ -102,6 +102,7 @@ class VerifiedPayment:
     amount_dollars: float
     merchant_id: str
     items: list[OrderItem]
+    quote: pricing.Quote
 
 
 def _verify_payment(order_id: str, body: PlaceOrderBody, customer_id: str | None = None) -> VerifiedPayment | None:
@@ -176,16 +177,21 @@ def _verify_payment(order_id: str, body: PlaceOrderBody, customer_id: str | None
         merchant_id=merchant_id,
         items=[OrderItem(id=line.item_id, name=line.name, quantity=line.quantity)
                for line in quote.lines],
+        quote=quote,
     )
 
 
 @router.post("/orders")
 async def place_order(body: PlaceOrderBody, authorization: str | None = Header(default=None)):
     _require_supabase()
+    if not config.SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(503, "Order publishing is not configured on the backend")
 
     problem = _delivery_location_problem(body)
     if problem:
         raise HTTPException(422, problem)
+    if not config.STRIPE_CONFIGURED and not config.DEMO_ORDERS_ENABLED:
+        raise HTTPException(503, "Order publishing requires configured payments")
 
     order_id = body.id or str(uuid.uuid4())
 
@@ -193,6 +199,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
     # payment never produces a row the drivers can see.
     checkout = None
     checkout_repository = None
+    priced_quote: pricing.Quote | None = None
     if config.SERVER_CART_ENABLED:
         if not config.STRIPE_CONFIGURED or not body.id or not body.payment_intent_id:
             raise HTTPException(503, "Signed-in server-cart checkout requires a verified payment and stable order ID.")
@@ -213,6 +220,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
             raise HTTPException(502, "Could not verify checkout payment.") from None
         verify_intent(intent, checkout, paid=True)
         quote = checkout.priced()
+        priced_quote = quote
         merchant = MERCHANTS.get(checkout.cart.merchant_id)
         if merchant is None:
             raise HTTPException(409, "Checkout restaurant is unavailable.")
@@ -224,6 +232,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
     else:
         customer = await require_customer(authorization) if config.STRIPE_CONFIGURED else None
         verified_payment = _verify_payment(order_id, body, str(customer.user_id) if customer else None)
+        priced_quote = verified_payment.quote if verified_payment else None
         charged_total = verified_payment.amount_dollars if verified_payment else None
         merchant_id = verified_payment.merchant_id if verified_payment else None
         # A client cannot relabel a paid cart as another restaurant. Merchant
@@ -251,6 +260,9 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         # What Stripe actually took, when there was a charge. body.total is
         # only a fallback for demo mode.
         "order_total": charged_total if charged_total is not None else round2(body.total),
+        "items_subtotal_cents": priced_quote.subtotal_cents if priced_quote else None,
+        "delivery_fee_cents": priced_quote.delivery_fee_cents if priced_quote else None,
+        "tip_cents": priced_quote.tip_cents if priced_quote else None,
         # Routing distance is unknown until the merchant and destination are
         # geocoded on the server. Never show a fixed estimate as real distance.
         "distance_km": None,
@@ -260,7 +272,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
 
     res = await client.post(
         f"{REST_URL}/orders",
-        headers=headers(prefer="return=minimal"),
+        headers=headers(service=True, prefer="return=minimal"),
         json=row,
     )
     if res.status_code == 409:

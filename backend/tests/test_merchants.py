@@ -31,6 +31,7 @@ class Database:
         self.rows = rows if rows is not None else []
         self.reads = []
         self.writes = []
+        self.rpc_calls = []
 
     async def get(self, _url, **kwargs):
         self.reads.append(kwargs["params"])
@@ -39,6 +40,11 @@ class Database:
     async def patch(self, _url, **kwargs):
         self.writes.append(kwargs)
         return Response(self.rows)
+
+    async def post(self, url, **kwargs):
+        self.rpc_calls.append((url, kwargs))
+        return Response([{"paid_order_count": 2, "gross_items_cents": 2400,
+                          "missing_breakdown_count": 1}])
 
 
 def setup(monkeypatch, rows=None):
@@ -111,6 +117,21 @@ def test_owner_order_inbox_checks_owner_and_projects_minimal_paid_rows(monkeypat
         asyncio.run(merchants.owner_orders("al-taib", customer(OTHER)))
     assert error.value.status_code == 404
     assert len(db.reads) == 1
+
+
+def test_owner_sales_checks_owner_before_service_rpc(monkeypatch):
+    db = setup(monkeypatch, [{"id": "al-taib"}])
+    result = asyncio.run(merchants.owner_sales("al-taib", customer()))
+    assert result["gross_items_cents"] == 2400
+    assert db.reads[0]["owner_id"] == f"eq.{OWNER}"
+    assert db.rpc_calls[0][1]["json"] == {"p_merchant_id": "al-taib"}
+    assert db.rpc_calls[0][1]["headers"]["apikey"] == "service_stub"
+
+    db = setup(monkeypatch, [])
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.owner_sales("al-taib", customer(OTHER)))
+    assert error.value.status_code == 404
+    assert db.rpc_calls == []
 
 
 def test_invalid_hours_and_ownership_claim_are_rejected():

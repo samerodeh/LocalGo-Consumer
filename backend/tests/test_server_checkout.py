@@ -115,6 +115,9 @@ def test_order_publication_uses_paid_snapshot_and_consumes_cart(client, live_car
     assert rows[0]['customer_id'] == str(record.user_id)
     assert rows[0]['restaurant_name'] == 'Al Taib'
     assert rows[0]['order_total'] == 18.0
+    assert rows[0]['items_subtotal_cents'] == 1100
+    assert rows[0]['delivery_fee_cents'] == 500
+    assert rows[0]['tip_cents'] == 200
     assert rows[0]['items'] == ['2× Cheese Pizza Slice']
     assert record.status == 'consumed'
     assert client.post('/orders', json=body, headers=headers).json()['duplicate'] is True
