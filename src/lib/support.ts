@@ -12,7 +12,10 @@ export interface SupportCase {
   created_at: string;
   refund: { status: 'pending' | 'succeeded' | 'failed'; amount_cents: number } | null;
 }
-export interface StaffCase extends SupportCase { customer_id: string }
+export interface StaffCase extends SupportCase {
+  customer_id: string;
+  refundable_amount_cents: number | null;
+}
 
 async function request(path: string, init?: RequestInit): Promise<any> {
   if (!API_URL || !supabase) throw new Error('Support is temporarily unavailable.');

@@ -79,12 +79,13 @@ export default function SupportDeskScreen() {
           {entry.refund ? <Text style={{ color: colors.navy }}>
             Refund {entry.refund.status}: C${(entry.refund.amount_cents / 100).toFixed(2)}
           </Text> : null}
-          {role === 'admin' && entry.order_id && entry.status === 'in_review' && (!entry.refund || entry.refund.status === 'pending') ?
+          {role === 'admin' && entry.order_id && entry.status === 'in_review' && (!entry.refund || entry.refund.status === 'pending') && entry.refundable_amount_cents ?
             <Pressable disabled={working !== null} onPress={() => void refund(entry)}
               style={styles.action} accessibilityRole="button"
               accessibilityLabel={entry.refund ? 'Check refund status' : confirmRefund === entry.id ? 'Confirm full refund' : 'Review full refund'}>
               <Text style={{ color: colors.navy, fontWeight: '700' }}>
-                {entry.refund ? 'Check refund status' : confirmRefund === entry.id ? 'Confirm full refund' : 'Issue full refund'}
+                {entry.refund ? 'Check refund status' : confirmRefund === entry.id ? 'Confirm C$' : 'Issue full refund C$'}
+                {entry.refund ? '' : (entry.refundable_amount_cents / 100).toFixed(2)}
               </Text>
             </Pressable> : null}
           {entry.status !== 'resolved' ? <>

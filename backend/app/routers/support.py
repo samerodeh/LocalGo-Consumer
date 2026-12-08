@@ -1,6 +1,7 @@
 """Private support cases scoped to the verified customer identity."""
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -32,6 +33,23 @@ async def _with_refunds(rows: list[dict]) -> list[dict]:
     return [{**row, "refund": ({"status": by_case[row["id"]]["status"],
                                 "amount_cents": by_case[row["id"]]["amount_cents"]}
                                if row["id"] in by_case else None)} for row in rows]
+
+
+async def _with_paid_order_amounts(rows: list[dict]) -> list[dict]:
+    order_ids = {row["order_id"] for row in rows if row.get("order_id")}
+    if not order_ids:
+        return rows
+    response = await client.get(
+        f"{REST_URL}/orders", headers=headers(service=True),
+        params={"id": f"in.({','.join(sorted(order_ids))})",
+                "payment_intent_id": "not.is.null", "select": "id,order_total"},
+    )
+    if response.status_code != 200:
+        raise HTTPException(503, "Could not load paid order amounts")
+    cents = {row["id"]: int(Decimal(str(row["order_total"])) * 100)
+             for row in response.json()}
+    return [{**row, "refundable_amount_cents": cents.get(row.get("order_id"))}
+            for row in rows]
 
 
 def require_staff(customer: Customer) -> CustomerSession:
@@ -121,7 +139,7 @@ async def staff_cases(staff: Staff, status: Literal["open", "in_review", "resolv
                                 headers=headers(service=True), params=params)
     if response.status_code != 200:
         raise HTTPException(503, "Could not load staff cases")
-    return {"cases": await _with_refunds(response.json())}
+    return {"cases": await _with_paid_order_amounts(await _with_refunds(response.json()))}
 
 
 @router.post("/staff/cases/{case_id}/transition")
@@ -176,19 +194,31 @@ async def refund_case(case_id: UUID, admin: Admin):
     try:
         if refund["stripe_refund_id"]:
             stripe_result = stripe.Refund.retrieve(refund["stripe_refund_id"])
+            if stripe_result.amount != refund["amount_cents"] or stripe_result.payment_intent != refund["payment_intent_id"]:
+                raise HTTPException(409, "Recorded refund does not match this order.")
         else:
-            created = datetime.fromisoformat(refund["created_at"].replace("Z", "+00:00"))
-            if datetime.now(timezone.utc) - created > timedelta(hours=23):
-                raise HTTPException(409, "Refund reservation needs manual reconciliation.")
             intent = stripe.PaymentIntent.retrieve(refund["payment_intent_id"])
             if intent.status != "succeeded" or intent.amount != refund["amount_cents"] or intent.currency.lower() != "cad":
                 raise HTTPException(409, "Paid amount does not match the order. Refund needs manual review.")
-            stripe_result = stripe.Refund.create(
-                payment_intent=refund["payment_intent_id"],
-                amount=refund["amount_cents"],
-                metadata={"localgo_case_id": str(case_id), "localgo_order_id": refund["order_id"]},
-                idempotency_key=f"localgo-support-refund-{refund['order_id']}",
-            )
+            existing = list(stripe.Refund.list(payment_intent=intent.id, limit=100).auto_paging_iter())
+            matches = [entry for entry in existing
+                       if entry.amount == refund["amount_cents"]
+                       and (entry.metadata or {}).get("localgo_case_id") == str(case_id)
+                       and (entry.metadata or {}).get("localgo_order_id") == refund["order_id"]]
+            if existing and (len(existing) != 1 or len(matches) != 1):
+                raise HTTPException(409, "This payment has another refund. Manual review is required.")
+            if matches:
+                stripe_result = matches[0]
+            else:
+                created = datetime.fromisoformat(refund["created_at"].replace("Z", "+00:00"))
+                if datetime.now(timezone.utc) - created > timedelta(hours=23):
+                    raise HTTPException(409, "Refund reservation needs manual reconciliation.")
+                stripe_result = stripe.Refund.create(
+                    payment_intent=refund["payment_intent_id"],
+                    amount=refund["amount_cents"],
+                    metadata={"localgo_case_id": str(case_id), "localgo_order_id": refund["order_id"]},
+                    idempotency_key=f"localgo-support-refund-{refund['order_id']}",
+                )
     except stripe.StripeError:
         raise HTTPException(502, "Stripe refund result is uncertain. Retry this same case.") from None
 

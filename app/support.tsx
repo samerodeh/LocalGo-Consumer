@@ -75,7 +75,13 @@ export default function SupportScreen() {
         disabled={saving || message.trim().length < 10} />
       {success ? <Text style={{ color: colors.navy }}>Request sent. Its status appears below.</Text> : null}
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
-      <Text style={[styles.heading, { color: colors.navy, marginTop: space.xl }]}>Your requests</Text>
+      <View style={styles.caseTop}>
+        <Text style={[styles.heading, { color: colors.navy, marginTop: space.xl }]}>Your requests</Text>
+        <Pressable onPress={() => void refresh()} accessibilityRole="button" accessibilityLabel="Refresh requests"
+          style={styles.refresh}>
+          <Text style={{ color: colors.orange, fontWeight: '700' }}>Refresh</Text>
+        </Pressable>
+      </View>
       {loading ? <ActivityIndicator color={colors.orange} /> : cases.length === 0 ?
         <Text style={{ color: colors.textLight }}>No support requests yet.</Text> :
         cases.map((entry) => <View key={entry.id} style={[styles.caseCard, { backgroundColor: colors.white,
@@ -107,4 +113,5 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: radius.lg, minHeight: 120, padding: space.md, textAlignVertical: 'top' },
   caseCard: { borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: space.sm },
   caseTop: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
+  refresh: { minHeight: 44, paddingHorizontal: space.sm, justifyContent: 'center' },
 });

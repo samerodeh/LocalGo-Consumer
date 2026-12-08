@@ -50,6 +50,8 @@ def setup(monkeypatch, **changes):
     monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "stub")
     monkeypatch.setattr(config, "STRIPE_CONFIGURED", True)
     monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "sk_test_stub")
+    monkeypatch.setattr(support.stripe.Refund, "list", lambda **_kwargs:
+                        SimpleNamespace(auto_paging_iter=lambda: iter([])))
     return db
 
 
@@ -69,7 +71,7 @@ def test_refund_rejects_support_staff():
 def test_refund_uses_reserved_paid_amount_and_stable_key(monkeypatch):
     db = setup(monkeypatch)
     monkeypatch.setattr(support.stripe.PaymentIntent, "retrieve", lambda _id:
-                        SimpleNamespace(status="succeeded", amount=2549, currency="cad"))
+                        SimpleNamespace(id="pi_paid", status="succeeded", amount=2549, currency="cad"))
     calls = []
 
     def create(**kwargs):
@@ -88,7 +90,8 @@ def test_refund_uses_reserved_paid_amount_and_stable_key(monkeypatch):
 def test_existing_pending_refund_retrieves_instead_of_creating(monkeypatch):
     setup(monkeypatch, stripe_refund_id="re_existing")
     monkeypatch.setattr(support.stripe.Refund, "retrieve", lambda _id:
-                        SimpleNamespace(id="re_existing", status="pending"))
+                        SimpleNamespace(id="re_existing", status="pending", amount=2549,
+                                        payment_intent="pi_paid"))
     monkeypatch.setattr(support.stripe.Refund, "create", lambda **_kwargs:
                         pytest.fail("duplicate refund"))
     result = asyncio.run(support.refund_case(UUID(CASE), admin()))
@@ -97,8 +100,38 @@ def test_existing_pending_refund_retrieves_instead_of_creating(monkeypatch):
 
 def test_old_unrecorded_claim_requires_manual_reconciliation(monkeypatch):
     setup(monkeypatch, created_at="2020-01-01T00:00:00+00:00")
+    monkeypatch.setattr(support.stripe.PaymentIntent, "retrieve", lambda _id:
+                        SimpleNamespace(id="pi_paid", status="succeeded", amount=2549, currency="cad"))
     monkeypatch.setattr(support.stripe.Refund, "create", lambda **_kwargs:
                         pytest.fail("unsafe retry"))
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(support.refund_case(UUID(CASE), admin()))
+    assert error.value.status_code == 409
+
+
+def test_lost_database_ack_reconciles_existing_stripe_refund(monkeypatch):
+    db = setup(monkeypatch, created_at="2020-01-01T00:00:00+00:00")
+    monkeypatch.setattr(support.stripe.PaymentIntent, "retrieve", lambda _id:
+                        SimpleNamespace(id="pi_paid", status="succeeded", amount=2549, currency="cad"))
+    existing = SimpleNamespace(id="re_recovered", amount=2549, status="succeeded",
+                               metadata={"localgo_case_id": CASE, "localgo_order_id": ORDER})
+    monkeypatch.setattr(support.stripe.Refund, "list", lambda **_kwargs:
+                        SimpleNamespace(auto_paging_iter=lambda: iter([existing])))
+    monkeypatch.setattr(support.stripe.Refund, "create", lambda **_kwargs:
+                        pytest.fail("duplicate refund"))
+    assert asyncio.run(support.refund_case(UUID(CASE), admin()))["status"] == "succeeded"
+    assert db.writes[-1][1]["p_stripe_refund_id"] == "re_recovered"
+
+
+def test_other_stripe_refund_requires_manual_review(monkeypatch):
+    setup(monkeypatch)
+    monkeypatch.setattr(support.stripe.PaymentIntent, "retrieve", lambda _id:
+                        SimpleNamespace(id="pi_paid", status="succeeded", amount=2549, currency="cad"))
+    existing = SimpleNamespace(id="re_other", amount=100, status="succeeded", metadata={})
+    monkeypatch.setattr(support.stripe.Refund, "list", lambda **_kwargs:
+                        SimpleNamespace(auto_paging_iter=lambda: iter([existing])))
+    monkeypatch.setattr(support.stripe.Refund, "create", lambda **_kwargs:
+                        pytest.fail("another refund exists"))
     with pytest.raises(HTTPException) as error:
         asyncio.run(support.refund_case(UUID(CASE), admin()))
     assert error.value.status_code == 409
@@ -107,7 +140,7 @@ def test_old_unrecorded_claim_requires_manual_reconciliation(monkeypatch):
 def test_payment_amount_mismatch_never_refunds(monkeypatch):
     setup(monkeypatch)
     monkeypatch.setattr(support.stripe.PaymentIntent, "retrieve", lambda _id:
-                        SimpleNamespace(status="succeeded", amount=100, currency="cad"))
+                        SimpleNamespace(id="pi_paid", status="succeeded", amount=100, currency="cad"))
     monkeypatch.setattr(support.stripe.Refund, "create", lambda **_kwargs:
                         pytest.fail("wrong amount"))
     with pytest.raises(HTTPException) as error:

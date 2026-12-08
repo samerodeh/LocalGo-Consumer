@@ -32,7 +32,7 @@ class Database:
     async def get(self, url, **kwargs):
         self.reads.append(kwargs["params"])
         if url.endswith("/orders"):
-            return Response([{"id": ORDER}] if self.owned else [])
+            return Response([{"id": ORDER, "order_total": "25.49"}] if self.owned else [])
         return Response([])
 
     async def post(self, _url, **kwargs):
@@ -110,3 +110,9 @@ def test_staff_list_can_filter_status(monkeypatch):
     db = setup(monkeypatch)
     asyncio.run(support.staff_cases(staff(), "open"))
     assert db.reads[0]["status"] == "eq.open"
+
+
+def test_staff_paid_amount_uses_order_record(monkeypatch):
+    setup(monkeypatch)
+    enriched = asyncio.run(support._with_paid_order_amounts([{"id": "case", "order_id": ORDER}]))
+    assert enriched[0]["refundable_amount_cents"] == 2549
