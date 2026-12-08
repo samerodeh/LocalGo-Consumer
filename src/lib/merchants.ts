@@ -48,6 +48,7 @@ export interface MerchantOrder {
   item_count: number;
   order_total: number;
   delivery_status: string;
+  refund_status: 'pending' | 'succeeded' | 'failed' | null;
 }
 
 export async function myMerchantOrders(id: string): Promise<MerchantOrder[]> {
@@ -57,6 +58,10 @@ export async function myMerchantOrders(id: string): Promise<MerchantOrder[]> {
 export interface MerchantSales {
   paid_order_count: number;
   gross_items_cents: number;
+  refunded_order_count: number;
+  refunded_items_cents: number;
+  net_items_cents: number;
+  pending_refund_count: number;
   missing_breakdown_count: number;
 }
 

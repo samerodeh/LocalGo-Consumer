@@ -17,7 +17,7 @@ connected-service checks pass. Local code alone is not a release.
 | Promotions, referrals and rewards | Admin-only draft values built; no customer offers or accounting yet | Published rules, eligibility, idempotent ledger and redemption tests |
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |
 | Scheduled delivery | Not implemented | Availability windows, cutoffs, reservations, dispatch timing, DST tests |
-| Merchant dashboard | Owner-scoped profile/hours, paid order inbox and gross item value summary built; no owners attached yet; menus, prices, order management and settlement absent | Attach a merchant owner; build and test owner-scoped menus, prices, order management, refunds and actual settlement |
+| Merchant dashboard | Owner-scoped profile/hours, paid order inbox and refund-adjusted item sales summary built; no owners attached yet; menus, prices, order management and settlement absent | Attach a merchant owner; build and test owner-scoped menus, prices, order management and actual settlement |
 | Driver operations | Delivery and chat exist; fabricated distance removed; earnings/support incomplete | Verified payout ledger, support access and route/device checks |
 | Grocery and other retail | Food-only product model | Merchant type, category-appropriate catalog and fulfillment rules |
 | LocalGO Plus | Admin-only draft price and delivery benefit built; no live subscription | Eligibility, billing, cancellation and audit trail |

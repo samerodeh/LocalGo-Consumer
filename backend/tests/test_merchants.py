@@ -35,6 +35,8 @@ class Database:
 
     async def get(self, _url, **kwargs):
         self.reads.append(kwargs["params"])
+        if _url.endswith("/localgo_support_refunds"):
+            return Response([])
         return Response(self.rows)
 
     async def patch(self, _url, **kwargs):
@@ -44,6 +46,8 @@ class Database:
     async def post(self, url, **kwargs):
         self.rpc_calls.append((url, kwargs))
         return Response([{"paid_order_count": 2, "gross_items_cents": 2400,
+                          "refunded_order_count": 1, "refunded_items_cents": 500,
+                          "net_items_cents": 1900, "pending_refund_count": 0,
                           "missing_breakdown_count": 1}])
 
 
@@ -106,11 +110,12 @@ def test_admin_directory_requires_role_and_includes_owner(monkeypatch):
 def test_owner_order_inbox_checks_owner_and_projects_minimal_paid_rows(monkeypatch):
     db = setup(monkeypatch, [{"id": "al-taib"}])
     result = asyncio.run(merchants.owner_orders("al-taib", customer()))
-    assert result["orders"] == [{"id": "al-taib"}]
+    assert result["orders"] == [{"id": "al-taib", "refund_status": None}]
     assert db.reads[0]["owner_id"] == f"eq.{OWNER}"
     assert db.reads[1]["payment_intent_id"] == "not.is.null"
     assert "dropoff_address" not in db.reads[1]["select"]
     assert "customer_id" not in db.reads[1]["select"]
+    assert db.reads[2]["order_id"] == "in.(al-taib)"
 
     db = setup(monkeypatch, [])
     with pytest.raises(HTTPException) as error:
@@ -123,6 +128,7 @@ def test_owner_sales_checks_owner_before_service_rpc(monkeypatch):
     db = setup(monkeypatch, [{"id": "al-taib"}])
     result = asyncio.run(merchants.owner_sales("al-taib", customer()))
     assert result["gross_items_cents"] == 2400
+    assert result["net_items_cents"] == 1900
     assert db.reads[0]["owner_id"] == f"eq.{OWNER}"
     assert db.rpc_calls[0][1]["json"] == {"p_merchant_id": "al-taib"}
     assert db.rpc_calls[0][1]["headers"]["apikey"] == "service_stub"

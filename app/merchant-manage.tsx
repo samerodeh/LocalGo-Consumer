@@ -120,9 +120,18 @@ export default function MerchantManageScreen() {
           <Text style={{ fontSize: 19, fontWeight: '800', color: colors.navy }}>Paid orders</Text>
           {sales[merchant.id] ? <View style={{ gap: space.xs }}>
             <Text style={{ color: colors.navy, fontWeight: '700' }}>
-              {sales[merchant.id].paid_order_count} paid orders · ${Number(sales[merchant.id].gross_items_cents / 100).toFixed(2)} gross item value
+              {sales[merchant.id].paid_order_count} paid orders · C${(sales[merchant.id].gross_items_cents / 100).toFixed(2)} gross item value
             </Text>
-            <Text style={{ color: colors.textLight }}>Before refunds, commission and settlement. Delivery fees and tips are excluded.</Text>
+            <Text style={{ color: colors.navy, fontWeight: '700' }}>
+              C${(sales[merchant.id].net_items_cents / 100).toFixed(2)} after completed full refunds
+            </Text>
+            {sales[merchant.id].refunded_order_count > 0 ? <Text style={{ color: colors.textLight }}>
+              {sales[merchant.id].refunded_order_count} refunded orders · C${(sales[merchant.id].refunded_items_cents / 100).toFixed(2)} item value refunded
+            </Text> : null}
+            {sales[merchant.id].pending_refund_count > 0 ? <Text style={{ color: colors.textLight }}>
+              {sales[merchant.id].pending_refund_count} refunds are still processing and remain in net item value.
+            </Text> : null}
+            <Text style={{ color: colors.textLight }}>Delivery fees, tips, commission and actual settlement are excluded.</Text>
             {sales[merchant.id].missing_breakdown_count > 0 ? <Text style={{ color: colors.textLight }}>
               {sales[merchant.id].missing_breakdown_count} older paid orders have no verified item breakdown and are excluded.
             </Text> : null}
@@ -136,6 +145,9 @@ export default function MerchantManageScreen() {
             <Text style={{ color: colors.navy, fontWeight: '700' }}>{order.order_number} · {order.delivery_status}</Text>
             <Text style={{ color: colors.textLight }}>{new Date(order.created_at).toLocaleString()} · {order.item_count} items</Text>
             <Text style={{ color: colors.navy }}>{order.items.join(', ')}</Text>
+            {order.refund_status ? <Text style={{ color: colors.orange }}>
+              Refund: {order.refund_status === 'succeeded' ? 'completed' : order.refund_status === 'failed' ? 'needs review' : 'processing'}
+            </Text> : null}
             <Text style={{ color: colors.textLight }}>Customer total: ${Number(order.order_total).toFixed(2)} CAD, including fees and tip</Text>
           </View>)}
         </View>;

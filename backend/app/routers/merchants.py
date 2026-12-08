@@ -150,7 +150,19 @@ async def owner_orders(merchant_id: str, customer: Customer):
     )
     if response.status_code != 200:
         raise HTTPException(503, "Could not load merchant orders")
-    return {"orders": response.json()}
+    orders = response.json()
+    if not orders:
+        return {"orders": []}
+    refunds = await client.get(
+        f"{REST_URL}/localgo_support_refunds", headers=headers(service=True),
+        params={"order_id": f"in.({','.join(row['id'] for row in orders)})",
+                "select": "order_id,status"},
+    )
+    if refunds.status_code != 200:
+        raise HTTPException(503, "Could not load merchant refund statuses")
+    refund_by_order = {row["order_id"]: row["status"] for row in refunds.json()}
+    return {"orders": [{**row, "refund_status": refund_by_order.get(row["id"])}
+                       for row in orders]}
 
 
 async def _require_owned(merchant_id: str, customer: CustomerSession) -> None:
@@ -168,7 +180,7 @@ async def _require_owned(merchant_id: str, customer: CustomerSession) -> None:
 
 @router.get("/mine/{merchant_id}/sales")
 async def owner_sales(merchant_id: str, customer: Customer):
-    """Gross paid item value before refunds, commissions or settlement."""
+    """Gross and refund-adjusted item value, not merchant settlement."""
     await _require_owned(merchant_id, customer)
     response = await client.post(
         f"{REST_URL}/rpc/localgo_merchant_sales",
