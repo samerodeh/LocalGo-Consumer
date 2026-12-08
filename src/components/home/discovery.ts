@@ -17,9 +17,9 @@ export interface DishPick {
 }
 
 /** One tile per distinct menu category across every partner, photo from its first pictured item. */
-export function categoryTiles(): CategoryTile[] {
+export function categoryTiles(source: Restaurant[] = restaurants): CategoryTile[] {
   const seen = new Map<string, CategoryTile>();
-  for (const r of restaurants.filter((x) => x.hasMenu)) {
+  for (const r of source.filter((x) => x.hasMenu)) {
     const items = menuItemsForRestaurant(r.id);
     for (const category of menuCategoriesForRestaurant(r.id)) {
       if (seen.has(category.toLowerCase())) continue;
@@ -37,8 +37,8 @@ export function categoryTiles(): CategoryTile[] {
 }
 
 /** A short shelf of pictured dishes — the first pictured item of each category, interleaved across partners. */
-export function quickPicks(limit = 10): DishPick[] {
-  const perRestaurant = restaurants
+export function quickPicks(limit = 10, source: Restaurant[] = restaurants): DishPick[] {
+  const perRestaurant = source
     .filter((r) => r.hasMenu)
     .map((r) => {
       const items = menuItemsForRestaurant(r.id);
@@ -63,11 +63,11 @@ export function quickPicks(limit = 10): DishPick[] {
 }
 
 /** Dishes whose name or category matches a search query, across every partner. */
-export function searchDishes(query: string, limit = 12): DishPick[] {
+export function searchDishes(query: string, limit = 12, source: Restaurant[] = restaurants): DishPick[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const out: DishPick[] = [];
-  for (const r of restaurants.filter((x) => x.hasMenu)) {
+  for (const r of source.filter((x) => x.hasMenu)) {
     for (const item of menuItemsForRestaurant(r.id)) {
       if (item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)) {
         out.push({ item, restaurant: r });
@@ -78,10 +78,10 @@ export function searchDishes(query: string, limit = 12): DishPick[] {
 }
 
 /** Restaurants whose name, cuisine or menu matches a query. */
-export function searchRestaurants(query: string): Restaurant[] {
+export function searchRestaurants(query: string, source: Restaurant[] = restaurants): Restaurant[] {
   const q = query.trim().toLowerCase();
-  if (!q) return restaurants;
-  return restaurants.filter(
+  if (!q) return source;
+  return source.filter(
     (r) =>
       r.name.toLowerCase().includes(q) ||
       r.cuisine.toLowerCase().includes(q) ||

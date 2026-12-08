@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '../src/theme/ThemeContext';
+import { radius, space } from '../src/theme/theme';
+import { myMerchants, saveMyMerchant, type ManagedMerchant } from '../src/lib/merchants';
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+type Hours = NonNullable<ManagedMerchant['opening_hours']>;
+
+export default function MerchantManageScreen() {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const [merchants, setMerchants] = useState<ManagedMerchant[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [edits, setEdits] = useState<Record<string, { cuisine: string; local: boolean; hours: Record<string, string> }>>({});
+
+  const load = useCallback(async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const rows = await myMerchants();
+      setMerchants(rows);
+      setEdits(Object.fromEntries(rows.map((row) => [row.id, {
+        cuisine: row.cuisine,
+        local: row.local_business_opt_in,
+        hours: Object.fromEntries(DAYS.map((day) => [day,
+          row.opening_hours?.[day]?.map((window) => `${window.open}-${window.close}`).join(', ') ?? '',
+        ])),
+      }])));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load merchants.'); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const save = async (merchant: ManagedMerchant) => {
+    const edit = edits[merchant.id];
+    if (!edit || busy) return;
+    const hours: Hours = {};
+    for (const day of DAYS) {
+      const value = edit.hours[day].trim();
+      if (!value) continue;
+      const windows = value.split(',').map((part) => {
+        const match = part.trim().match(/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/);
+        return match ? { open: match[0].slice(0, 5), close: match[0].slice(6) } : null;
+      });
+      if (windows.length > 3 || windows.some((window) => !window || window.close <= window.open)) {
+        setError(`Check ${day.toUpperCase()} hours. Use 09:00-17:00, with up to three comma-separated windows.`);
+        return;
+      }
+      hours[day] = windows as { open: string; close: string }[];
+    }
+    setBusy(merchant.id); setError(null); setNotice(null);
+    try {
+      const saved = await saveMyMerchant(merchant.id, {
+        cuisine: edit.cuisine.trim(), local_business_opt_in: edit.local,
+        opening_hours: Object.keys(hours).length ? hours : null,
+      });
+      setMerchants((old) => old.map((row) => row.id === saved.id ? saved : row));
+      setNotice(`${saved.name} saved.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save merchant.'); }
+    finally { setBusy(null); }
+  };
+
+  const inputStyle = { borderWidth: 1, borderColor: colors.gray300, borderRadius: radius.md,
+    paddingHorizontal: space.md, minHeight: 44, backgroundColor: colors.white, color: colors.navy };
+  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.offWhite }} edges={['top']}>
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl }}>
+      <Pressable onPress={() => router.back()} accessibilityRole="button"><Text style={{ color: colors.orange }}>← Back</Text></Pressable>
+      <Text style={{ fontSize: 28, fontWeight: '800', color: colors.navy }}>Your businesses</Text>
+      <Text style={{ color: colors.textLight }}>Manage your public description and hours. LocalGO staff control publication.</Text>
+      {loading ? <ActivityIndicator color={colors.orange} /> : null}
+      {!loading && !merchants.length && !error ? <Text style={{ color: colors.textLight }}>No business is linked to this account yet. Contact LocalGO support to claim yours.</Text> : null}
+      {merchants.map((merchant) => {
+        const edit = edits[merchant.id];
+        if (!edit) return null;
+        return <View key={merchant.id} style={{ padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.white, gap: space.md }}>
+          <Text style={{ fontSize: 20, fontWeight: '800', color: colors.navy }}>{merchant.name}</Text>
+          <Text style={{ color: colors.textLight }}>{merchant.address} · {merchant.publication_status}</Text>
+          <Text style={{ color: colors.navy }}>Cuisine or category</Text>
+          <TextInput value={edit.cuisine} accessibilityLabel={`${merchant.name} cuisine`}
+            onChangeText={(value) => setEdits((old) => ({ ...old, [merchant.id]: { ...edit, cuisine: value } }))}
+            style={inputStyle} maxLength={120} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: colors.navy, flex: 1 }}>Show in Support local businesses</Text>
+            <Switch value={edit.local} onValueChange={(value) => setEdits((old) => ({ ...old, [merchant.id]: { ...edit, local: value } }))} />
+          </View>
+          <Text style={{ color: colors.textLight }}>Hours: 24-hour time, for example 09:00-17:00. Leave a day blank when closed.</Text>
+          {DAYS.map((day) => <View key={day} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Text style={{ color: colors.navy, width: 40 }}>{day.toUpperCase()}</Text>
+            <TextInput value={edit.hours[day]} accessibilityLabel={`${merchant.name} ${day} hours`}
+              placeholder="09:00-17:00" placeholderTextColor={colors.textLight}
+              onChangeText={(value) => setEdits((old) => ({ ...old, [merchant.id]: { ...edit, hours: { ...edit.hours, [day]: value } } }))}
+              style={[inputStyle, { flex: 1 }]} />
+          </View>)}
+          <Pressable disabled={busy !== null} onPress={() => void save(merchant)} accessibilityRole="button"
+            style={{ backgroundColor: colors.orange, borderRadius: radius.md, padding: space.md, alignItems: 'center' }}>
+            <Text style={{ color: colors.white, fontWeight: '700' }}>{busy === merchant.id ? 'Saving…' : 'Save profile'}</Text>
+          </Pressable>
+        </View>;
+      })}
+      {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
+      {notice ? <Text style={{ color: colors.navy }}>{notice}</Text> : null}
+    </ScrollView>
+  </SafeAreaView>;
+}

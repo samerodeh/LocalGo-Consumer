@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -24,7 +25,7 @@ import { MenuItemRow } from '../../src/components/menu/MenuItemRow';
 import { FeaturedItemCard } from '../../src/components/menu/FeaturedItemCard';
 import { ItemDetailSheet } from '../../src/components/menu/ItemDetailSheet';
 import { FloatingCartBar } from '../../src/components/menu/FloatingCartBar';
-import { restaurantById } from '../../src/data/restaurants';
+import { merchantListing, publishedMerchants, type PublishedMerchant } from '../../src/lib/merchants';
 import { API_URL } from '../../src/lib/api';
 import { merchantReviews, type PublicReview } from '../../src/lib/reviews';
 import { menuCategoriesForRestaurant, menuItemsForRestaurant } from '../../src/data/menu';
@@ -41,7 +42,25 @@ export default function RestaurantMenuScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const restaurant = restaurantById(String(id));
+  const [profile, setProfile] = useState<PublishedMerchant | null | undefined>(undefined);
+  const [directoryError, setDirectoryError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setProfile(undefined);
+    void publishedMerchants().then((rows) => {
+      if (active) {
+        setDirectoryError(null);
+        setProfile(rows.find((row) => row.id === id) ?? null);
+      }
+    }).catch((cause) => {
+      if (active) {
+        setDirectoryError(cause instanceof Error ? cause.message : 'Could not load merchant.');
+        setProfile(null);
+      }
+    });
+    return () => { active = false; };
+  }, [id]);
+  const restaurant = useMemo(() => profile ? merchantListing(profile) : undefined, [profile]);
   const [reviewData, setReviewData] = useState<{
     average_rating: number | null; review_count: number; reviews: PublicReview[];
   } | null>(null);
@@ -102,13 +121,17 @@ export default function RestaurantMenuScreen() {
   const heroCutout = photoFit(restaurant?.heroImageURL ?? null) === 'contain';
   const quantityOf = (itemId: string) => lines.find((l) => l.item.id === itemId)?.quantity ?? 0;
 
-  if (!restaurant) {
+  if (profile === undefined) {
+    return <View style={[styles.container, styles.centered]}><ActivityIndicator color={colors.orange} /></View>;
+  }
+
+  if (!restaurant?.hasMenu) {
     return (
       <View style={[styles.container, styles.centered]}>
         <EmptyState
           icon="storefront-outline"
-          title="Restaurant not found"
-          body="This restaurant isn't on LocalGO anymore."
+          title="Restaurant unavailable"
+          body={directoryError ?? "This restaurant isn't taking LocalGO orders."}
           actionLabel="Back to Home"
           onAction={() => router.back()}
         />

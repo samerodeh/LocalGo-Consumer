@@ -21,7 +21,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
-from .routers import account, cart, catalog, commercial, goer, notify, orders, password_reset, payments, reviews, session, support
+from .routers import account, cart, catalog, commercial, goer, merchants, notify, orders, password_reset, payments, reviews, session, support
 
 
 @asynccontextmanager
@@ -74,6 +74,7 @@ app.include_router(catalog.router)
 app.include_router(reviews.router)
 app.include_router(support.router)
 app.include_router(commercial.router)
+app.include_router(merchants.router)
 
 
 @app.get("/health")

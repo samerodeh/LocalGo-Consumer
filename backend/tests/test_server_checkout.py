@@ -37,11 +37,14 @@ def live_cart(monkeypatch, stripe_on, supabase_on):
     async def customer(authorization):
         assert authorization == 'Bearer customer'
         return CustomerSession(owner, 'customer')
+    async def available(_merchant_id):
+        return None
 
     monkeypatch.setattr(config, 'SERVER_CART_ENABLED', True)
     monkeypatch.setattr(payments, 'CheckoutRepository', Repository)
     monkeypatch.setattr(orders, 'CheckoutRepository', Repository)
     monkeypatch.setattr(payments, 'require_customer', customer)
+    monkeypatch.setattr(payments, 'require_orderable', available)
     monkeypatch.setattr(orders, 'require_customer', customer)
     calls = []
     intent = SimpleNamespace(id='pi_cart', client_secret='private-client-secret', amount=1800,

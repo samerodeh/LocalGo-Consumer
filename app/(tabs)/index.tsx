@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +19,8 @@ import { CategoryRail } from '../../src/components/home/CategoryRail';
 import { DishCard } from '../../src/components/home/DishCard';
 import { RestaurantCard } from '../../src/components/home/RestaurantCard';
 import { FeaturedBanner } from '../../src/components/home/FeaturedBanner';
-import { restaurants } from '../../src/data/restaurants';
+import { merchantListing, publishedMerchants } from '../../src/lib/merchants';
+import type { Restaurant } from '../../src/types';
 import { reviewSummaries, type ReviewSummary } from '../../src/lib/reviews';
 import {
   categoryTiles,
@@ -46,9 +47,26 @@ export default function HomeScreen() {
   const [category, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>('recommended');
   const [ratings, setRatings] = useState<Record<string, ReviewSummary>>({});
+  const [directory, setDirectory] = useState<Restaurant[]>([]);
+  const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [directoryError, setDirectoryError] = useState<string | null>(null);
   const user = useAuthStore((s) => s.currentUser);
   const defaultAddress = useAddressStore((s) => s.defaultAddress);
   const { orders: activeOrders, dismiss } = useOrderTracking();
+
+  const loadDirectory = useCallback(async () => {
+    setDirectoryLoading(true);
+    try {
+      const profiles = await publishedMerchants();
+      setDirectory(profiles.map(merchantListing));
+      setDirectoryError(null);
+    } catch (cause) {
+      setDirectory([]);
+      setDirectoryError(cause instanceof Error ? cause.message : 'Could not load merchants.');
+    } finally { setDirectoryLoading(false); }
+  }, []);
+
+  useEffect(() => { void loadDirectory(); }, [loadDirectory]);
 
   useEffect(() => {
     let active = true;
@@ -58,13 +76,13 @@ export default function HomeScreen() {
     return () => { active = false; };
   }, []);
 
-  const listedRestaurants = useMemo(() => restaurants.map((restaurant) => ({
+  const listedRestaurants = useMemo(() => directory.map((restaurant) => ({
     ...restaurant,
     rating: ratings[restaurant.id]?.average_rating ?? null,
     reviewCount: ratings[restaurant.id]?.review_count ?? 0,
-  })), [ratings]);
+  })), [directory, ratings]);
 
-  const tiles = useMemo(() => categoryTiles(), []);
+  const tiles = useMemo(() => categoryTiles(listedRestaurants), [listedRestaurants]);
   // Spotlight the quickest kitchen that's taking orders.
   const spotlight = useMemo(
     () =>
@@ -74,19 +92,22 @@ export default function HomeScreen() {
       )[0],
     [listedRestaurants],
   );
-  const picks = useMemo(() => quickPicks(), []);
+  const picks = useMemo(() => quickPicks(10, listedRestaurants), [listedRestaurants]);
 
   // A typed search wins over a selected category; either one switches Home into results mode.
   const query = searchText.trim() || category || '';
   const searching = query.length > 0;
   const restaurantResults = useMemo(
-    () => sortRestaurants(searchRestaurants(query).map((restaurant) =>
-      listedRestaurants.find((listed) => listed.id === restaurant.id) ?? restaurant), sort),
+    () => sortRestaurants(searchRestaurants(query, listedRestaurants), sort),
     [query, sort, listedRestaurants],
   );
-  const dishResults = useMemo(() => searchDishes(query), [query]);
+  const dishResults = useMemo(() => searchDishes(query, 12, listedRestaurants), [query, listedRestaurants]);
 
-  const openRestaurant = (id: string) => router.push(`/restaurant/${id}`);
+  const openRestaurant = (id: string) => {
+    const listing = listedRestaurants.find((merchant) => merchant.id === id);
+    if (listing?.hasMenu) router.push(`/restaurant/${id}`);
+    else router.push(`/merchant/${id}`);
+  };
   const greeting = user?.firstName ? `Hungry, ${user.firstName}?` : 'What are you craving?';
 
   return (
@@ -137,6 +158,14 @@ export default function HomeScreen() {
           {greeting}
         </DisplayText>
 
+        {directoryLoading ? <ActivityIndicator color={colors.orange} style={{ marginTop: space.lg }} /> : null}
+        {directoryError ? <View style={{ paddingHorizontal: space.lg, gap: space.sm }}>
+          <Text style={{ color: colors.danger }}>{directoryError}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void loadDirectory()}>
+            <Text style={{ color: colors.orange, fontWeight: '700' }}>Retry directory</Text>
+          </Pressable>
+        </View> : null}
+
         {/* Search */}
         <View style={styles.searchBar}>
           <Ionicons name="search" size={19} color={colors.navy} />
@@ -185,6 +214,11 @@ export default function HomeScreen() {
 
         {/* Live tracking for every in-flight order — each with its own driver chat. */}
         <OrderTrackingStack orders={activeOrders} onDismiss={dismiss} />
+
+        {!directoryLoading && !directoryError && listedRestaurants.length === 0 ? (
+          <EmptyState icon="storefront-outline" title="No merchants are available"
+            body="Check back soon for LocalGO merchants in Montreal." />
+        ) : null}
 
         {searching ? (
           <>
@@ -250,6 +284,18 @@ export default function HomeScreen() {
             </ScrollView>
           </>
         )}
+
+        {!searching && listedRestaurants.some((merchant) => merchant.localBusinessOptIn) ? (
+          <>
+            <SectionHeader title="Support local businesses" style={styles.section} />
+            <View style={styles.cardList}>
+              {listedRestaurants.filter((merchant) => merchant.localBusinessOptIn).map((merchant, index) => (
+                <RestaurantCard key={merchant.id} restaurant={merchant}
+                  tint={tintKeys[index % tintKeys.length]} onPress={() => openRestaurant(merchant.id)} />
+              ))}
+            </View>
+          </>
+        ) : null}
 
         {restaurantResults.length > 0 ? (
           <>

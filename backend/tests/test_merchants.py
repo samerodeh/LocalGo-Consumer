@@ -1,0 +1,121 @@
+"""Merchant publication and owner edits never trust a client owner ID."""
+
+import asyncio
+from uuid import UUID
+
+import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from app import config
+from app.auth import CustomerSession
+from app.routers import merchants
+
+OWNER = "11111111-1111-4111-8111-111111111111"
+OTHER = "22222222-2222-4222-8222-222222222222"
+
+
+class Response:
+    status_code = 200
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def json(self):
+        return self.rows
+
+
+class Database:
+    def __init__(self, rows=None):
+        self.rows = rows if rows is not None else []
+        self.reads = []
+        self.writes = []
+
+    async def get(self, _url, **kwargs):
+        self.reads.append(kwargs["params"])
+        return Response(self.rows)
+
+    async def patch(self, _url, **kwargs):
+        self.writes.append(kwargs)
+        return Response(self.rows)
+
+
+def setup(monkeypatch, rows=None):
+    monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "service_stub")
+    db = Database(rows)
+    monkeypatch.setattr(merchants, "client", db)
+    return db
+
+
+def customer(uid=OWNER, role=None):
+    return CustomerSession(UUID(uid), "verified", {"localgo_role": role} if role else {})
+
+
+def edit():
+    return merchants.OwnerEdit(cuisine="Bakery", local_business_opt_in=True,
+        opening_hours={"mon": [merchants.HourWindow(open="09:00", close="17:00")]})
+
+
+def test_public_directory_queries_only_published_profiles(monkeypatch):
+    db = setup(monkeypatch, [{"id": "al-taib", "name": "Al Taib"}])
+    result = asyncio.run(merchants.public_directory())
+    assert result["merchants"] == [{"id": "al-taib", "name": "Al Taib"}]
+    assert db.reads[0]["publication_status"] == "eq.published"
+    assert "owner_id" not in db.reads[0]["select"]
+
+
+def test_owner_listing_and_update_are_scoped(monkeypatch):
+    db = setup(monkeypatch, [{"id": "al-taib"}])
+    asyncio.run(merchants.owner_directory(customer()))
+    assert db.reads[0]["owner_id"] == f"eq.{OWNER}"
+    asyncio.run(merchants.owner_update("al-taib", edit(), customer()))
+    query = db.writes[0]
+    assert query["params"]["owner_id"] == f"eq.{OWNER}"
+    assert query["json"]["local_business_opt_in"] is True
+    assert query["json"]["opening_hours"] == {"mon": [{"open": "09:00", "close": "17:00"}]}
+    assert "publication_status" not in query["json"]
+
+
+def test_unowned_profile_cannot_be_updated(monkeypatch):
+    setup(monkeypatch, [])
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.owner_update("al-taib", edit(), customer(OTHER)))
+    assert error.value.status_code == 404
+
+
+def test_only_admin_can_assign_owner_or_publish():
+    from app.routers.commercial import require_admin
+    with pytest.raises(HTTPException) as error:
+        require_admin(customer(role="support"))
+    assert error.value.status_code == 403
+
+
+def test_admin_directory_requires_role_and_includes_owner(monkeypatch):
+    db = setup(monkeypatch, [{"id": "al-taib", "owner_id": OWNER}])
+    assert asyncio.run(merchants.admin_directory(customer(role="admin")))["merchants"][0]["owner_id"] == OWNER
+    assert "owner_id" in db.reads[0]["select"]
+
+
+def test_invalid_hours_and_ownership_claim_are_rejected():
+    with pytest.raises(ValidationError):
+        merchants.HourWindow(open="20:00", close="09:00")
+    with pytest.raises(ValidationError):
+        merchants.OwnerEdit(**edit().model_dump(), owner_id=OWNER)
+    with pytest.raises(ValidationError):
+        merchants.AdminEdit(owner_id=None, publication_status="published")
+
+
+@pytest.mark.parametrize("row,allowed", [
+    ({"publication_status": "published", "merchant_type": "restaurant"}, True),
+    ({"publication_status": "draft", "merchant_type": "restaurant"}, False),
+    ({"publication_status": "published", "merchant_type": "grocery"}, False),
+    (None, False),
+])
+def test_only_published_restaurant_can_start_payment(monkeypatch, row, allowed):
+    setup(monkeypatch, [row] if row else [])
+    if allowed:
+        asyncio.run(merchants.require_orderable("al-taib"))
+    else:
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(merchants.require_orderable("al-taib"))
+        assert error.value.status_code == 409

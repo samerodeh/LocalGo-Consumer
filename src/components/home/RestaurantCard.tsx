@@ -29,7 +29,9 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${restaurant.name}, ${restaurant.cuisine}, ${restaurant.rating == null ? '' : `rated ${restaurant.rating.toFixed(1)}, `}${restaurant.deliveryTime}, ${fee} delivery`}
+      accessibilityLabel={restaurant.hasMenu
+        ? `${restaurant.name}, ${restaurant.cuisine}, ${restaurant.rating == null ? '' : `rated ${restaurant.rating.toFixed(1)}, `}${restaurant.deliveryTime}, ${fee} delivery`
+        : `${restaurant.name}, ${restaurant.cuisine}, ordering coming soon`}
       style={[styles.card, { backgroundColor: colors[tint] }, elevation('card', colors.shadow)]}
     >
       {/* Soft halo behind the dish */}
@@ -69,7 +71,7 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
           <View style={[styles.pill, { backgroundColor: colors.navy }]}>
             <Ionicons name="time" size={12} color={colors.offWhite} />
             <Text style={[styles.pillText, { color: colors.offWhite }]}>
-              {restaurant.deliveryTime}
+              {restaurant.hasMenu ? restaurant.deliveryTime : 'Coming soon'}
             </Text>
           </View>
         </View>
@@ -87,7 +89,7 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
           {restaurant.rating != null ? (
             <Meta icon="star" iconColor={colors.star} text={restaurant.rating.toFixed(1)} />
           ) : null}
-          <Meta icon="bicycle" text={fee} />
+          {restaurant.hasMenu ? <Meta icon="bicycle" text={fee} /> : null}
         </View>
       </View>
     </PressableScale>

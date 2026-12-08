@@ -22,6 +22,7 @@ import { ConfirmModal } from '../../src/components/ConfirmModal';
 import { useAuthStore } from '../../src/store/authStore';
 import { deleteAccount } from '../../src/lib/account';
 import { supportStaffRole } from '../../src/lib/support';
+import { myMerchants } from '../../src/lib/merchants';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -33,11 +34,19 @@ export default function SettingsScreen() {
   const [deleteVisible, setDeleteVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [staffRole, setStaffRole] = useState<'support' | 'admin' | null>(null);
+  const [hasMerchant, setHasMerchant] = useState(false);
 
   useEffect(() => {
     setStaffRole(null);
     let active = true;
     void supportStaffRole().then((role) => { if (active) setStaffRole(role); });
+    return () => { active = false; };
+  }, [user?.email]);
+
+  useEffect(() => {
+    setHasMerchant(false);
+    let active = true;
+    void myMerchants().then((rows) => { if (active) setHasMerchant(rows.length > 0); }).catch(() => {});
     return () => { active = false; };
   }, [user?.email]);
 
@@ -142,6 +151,13 @@ export default function SettingsScreen() {
           {staffRole === 'admin' ? <SettingsRow icon="settings-outline" label="Business settings"
             onPress={() => router.push('/commercial-settings')} styles={styles} colors={colors} last /> : null}
         </Section>
+
+        {hasMerchant || staffRole === 'admin' ? <Section title="Businesses" styles={styles}>
+          {hasMerchant ? <SettingsRow icon="storefront-outline" label="Your business"
+            onPress={() => router.push('/merchant-manage')} styles={styles} colors={colors} last={staffRole !== 'admin'} /> : null}
+          {staffRole === 'admin' ? <SettingsRow icon="business-outline" label="Merchant directory"
+            onPress={() => router.push('/merchant-admin')} styles={styles} colors={colors} last /> : null}
+        </Section> : null}
 
         {/* Preferences */}
         <Section title="Preferences" styles={styles}>

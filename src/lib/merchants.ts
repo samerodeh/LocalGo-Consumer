@@ -1,0 +1,93 @@
+import { API_URL } from './api';
+import { supabase } from './supabase';
+import { restaurantById } from '../data/restaurants';
+import type { Restaurant } from '../types';
+
+export interface PublishedMerchant {
+  id: string;
+  name: string;
+  cuisine: string;
+  address: string;
+  merchant_type: 'restaurant' | 'grocery' | 'retail';
+  local_business_opt_in: boolean;
+  opening_hours: Restaurant['openingHours'];
+  delivery_eta_minutes: number | null;
+  delivery_fee_cents: number;
+}
+
+export interface ManagedMerchant extends PublishedMerchant {
+  publication_status: 'draft' | 'published';
+  updated_at: string;
+  owner_id?: string | null;
+}
+
+async function managedRequest(path: string, init?: RequestInit): Promise<any> {
+  if (!API_URL || !supabase) throw new Error('Merchant management is unavailable.');
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.access_token) throw new Error('Sign in to manage a merchant.');
+  const response = await fetch(`${API_URL}/v1/merchants${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${data.session.access_token}`,
+      'Content-Type': 'application/json', ...init?.headers },
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Could not manage merchant.');
+  return body;
+}
+
+export async function myMerchants(): Promise<ManagedMerchant[]> {
+  return (await managedRequest('/mine')).merchants;
+}
+
+export async function adminMerchants(): Promise<ManagedMerchant[]> {
+  return (await managedRequest('/admin')).merchants;
+}
+
+export async function saveMyMerchant(id: string, edit: {
+  cuisine: string; local_business_opt_in: boolean;
+  opening_hours: Restaurant['openingHours'];
+}): Promise<ManagedMerchant> {
+  return managedRequest(`/mine/${encodeURIComponent(id)}`, {
+    method: 'PUT', body: JSON.stringify(edit),
+  });
+}
+
+export async function saveAdminMerchant(id: string, edit: {
+  owner_id: string | null; publication_status: 'draft' | 'published';
+}): Promise<ManagedMerchant> {
+  return managedRequest(`/admin/${encodeURIComponent(id)}`, {
+    method: 'PUT', body: JSON.stringify(edit),
+  });
+}
+
+export async function publishedMerchants(): Promise<PublishedMerchant[]> {
+  if (!API_URL) throw new Error('The merchant directory is unavailable.');
+  const response = await fetch(`${API_URL}/v1/merchants`);
+  if (!response.ok) throw new Error('The merchant directory is temporarily unavailable.');
+  const body = await response.json();
+  if (!Array.isArray(body.merchants)) throw new Error('The merchant directory returned invalid data.');
+  return body.merchants;
+}
+
+/** Static assets and menus are presentation data; publication comes only from the server. */
+export function merchantListing(profile: PublishedMerchant): Restaurant {
+  const template = restaurantById(profile.id);
+  const hasMenu = Boolean(template?.hasMenu && profile.merchant_type === 'restaurant');
+  return {
+    id: profile.id,
+    name: profile.name,
+    cuisine: profile.cuisine,
+    address: profile.address,
+    merchantType: profile.merchant_type,
+    localBusinessOptIn: profile.local_business_opt_in,
+    openingHours: profile.opening_hours,
+    logoURL: template?.logoURL ?? null,
+    heroImageURL: template?.heroImageURL ?? null,
+    heroIcon: template?.heroIcon ?? 'storefront',
+    rating: null,
+    reviewCount: 0,
+    deliveryTime: profile.delivery_eta_minutes ? `${profile.delivery_eta_minutes} min` : 'ETA at checkout',
+    deliveryFee: hasMenu ? `$${(profile.delivery_fee_cents / 100).toFixed(2)} delivery fee` : 'Ordering coming soon',
+    hasMenu,
+  };
+}

@@ -6,6 +6,9 @@ export interface Restaurant {
   id: string;
   name: string;
   cuisine: string;
+  merchantType: 'restaurant' | 'grocery' | 'retail';
+  localBusinessOptIn: boolean;
+  openingHours: Record<string, { open: string; close: string }[]> | null;
   /** Street address of the restaurant; used as the driver's pickup location. */
   address: string;
   logoURL: string | null;

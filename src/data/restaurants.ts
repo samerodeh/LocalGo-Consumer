@@ -6,6 +6,9 @@ export const alTaib: Restaurant = {
   id: 'al-taib',
   name: Partner.name,
   cuisine: Partner.tagline,
+  merchantType: 'restaurant',
+  localBusinessOptIn: false,
+  openingHours: null,
   address: Partner.address,
   logoURL: Partner.logoURL,
   heroImageURL:
@@ -23,6 +26,9 @@ export const chateauKabab: Restaurant = {
   id: 'chateau-kabab',
   name: 'Château Kabab',
   cuisine: 'Persian & Iraqi Grill',
+  merchantType: 'restaurant',
+  localBusinessOptIn: false,
+  openingHours: null,
   address: '2140 Rue Guy, Montreal, QC',
   logoURL:
     'https://betterresto.s3.us-west-1.wasabisys.com/production/13126/812053f8_8814_46c4_ba75_bf4fb65be016_afde25f69c.jpeg',

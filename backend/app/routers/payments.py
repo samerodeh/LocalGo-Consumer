@@ -31,6 +31,7 @@ from ..cart.models import CartError
 from .. import config, pricing
 from ..postgrest import REST_URL, client, headers
 from ..rate_limit import rate_limited
+from .merchants import require_orderable
 
 router = APIRouter(prefix="/payments")
 
@@ -87,6 +88,7 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
         # 422 rather than 400: the request was well-formed, the cart wasn't
         # priceable. Same status the delivery-location gate uses.
         raise HTTPException(422, str(exc)) from None
+    await require_orderable(merchant_id)
 
     customer_id = str(customer.user_id)
 
@@ -147,6 +149,7 @@ async def _server_cart_intent(body: IntentBody, authorization: str | None):
             raise HTTPException(409, "This checkout is closed or being refunded.")
         record = await repository.prepare(record)
         quote = record.priced()
+        await require_orderable(record.cart.merchant_id)
         metadata = {**quote.as_metadata(), "order_id": str(record.order_id),
                     "customer_id": str(customer.user_id), "cart_revision": str(record.cart_revision),
                     "quote_hash": record.fingerprint(), "app": "localgo-server-cart"}

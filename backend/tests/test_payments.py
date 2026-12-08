@@ -20,7 +20,10 @@ from conftest import FakeIntent
 def verified_customer(monkeypatch):
     async def customer(_authorization):
         return CustomerSession(uuid.UUID("11111111-1111-4111-8111-111111111111"), "verified")
+    async def available(_merchant_id):
+        return None
     monkeypatch.setattr(payments, "require_customer", customer)
+    monkeypatch.setattr(payments, "require_orderable", available)
 
 
 def _body(order_id=None, **extra):
