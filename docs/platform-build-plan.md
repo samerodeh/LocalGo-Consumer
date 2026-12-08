@@ -33,9 +33,10 @@ against the connected development database, but owner and admin routes still nee
 real staff and merchant sessions for connected acceptance.
 The local canonical signed-in Goer product endpoint returns 73 Al Taib products
 and zero draft Château Kabab products; the unauthenticated merchant order inbox
-returns 401. The canonical catalog now filters to published restaurants;
-the separate guest Goer fixture still contains Château Kabab and needs alignment
-before that service is offered publicly.
+returns 401. The canonical catalog now filters to published restaurants. Goer
+guest chat uses that same live catalog whenever its trusted backend URL is
+configured. Unconnected sample mode still contains Château Kabab and is labeled
+as a sample.
 
 ## Release dependencies
 

@@ -11,12 +11,13 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from goer_localgo.api.auth import Session, optional_session, carts_enabled
+from goer_localgo.api.auth import Session, optional_session, carts_enabled, backend_url
 from goer_localgo.api.guards import CARD_REFUSAL, RateLimitUnavailable, contains_payment_card_data, turn_limiter
 from goer_localgo.domain.turns import TurnPending
 from goer_localgo.flow.authenticated import run_authenticated_turn
 from goer_localgo.integrations.localgo.cart_client import LocalGoCartClient
 from goer_localgo.integrations.localgo.catalog_repository import LocalGoCatalogRepository
+from goer_localgo.domain.catalog import catalog_repository_scope
 from goer_localgo.domain.conversations import (
     ConversationConflict, ConversationNotFound, get_conversation_repository,
 )
@@ -130,7 +131,7 @@ async def _execute_turn(
 ) -> ChatEnvelope:
     try:
         return await asyncio.to_thread(
-            run_conversation_turn, message,
+            _run_guest_turn, message,
             str(conversation_id) if conversation_id else None, user_id,
         )
     except ConversationNotFound as exc:
@@ -141,6 +142,14 @@ async def _execute_turn(
         raise HTTPException(status_code=422, detail="Message must contain 1–4000 characters and not be blank.") from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Goer could not complete the request.") from exc
+
+
+def _run_guest_turn(message: str, conversation_id: str | None, user_id: str) -> ChatEnvelope:
+    """Use the published LocalGO catalog whenever a backend is configured."""
+    if os.environ.get("LOCALGO_API_URL", "").strip():
+        with catalog_repository_scope(LocalGoCatalogRepository(backend_url())):
+            return run_conversation_turn(message, conversation_id, user_id)
+    return run_conversation_turn(message, conversation_id, user_id)
 
 
 def _principal(session: Session | None, http_request: Request) -> str:

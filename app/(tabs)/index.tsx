@@ -224,7 +224,7 @@ export default function HomeScreen() {
           <>
             <SectionHeader
               title={`Results for “${query}”`}
-              subtitle={`${dishResults.length} dish${dishResults.length === 1 ? '' : 'es'} and ${restaurantResults.length} restaurant${restaurantResults.length === 1 ? '' : 's'}`}
+              subtitle={`${dishResults.length} dish${dishResults.length === 1 ? '' : 'es'} and ${restaurantResults.length} business${restaurantResults.length === 1 ? '' : 'es'}`}
               actionLabel="Clear"
               onAction={() => {
                 setSearchText('');
@@ -262,7 +262,7 @@ export default function HomeScreen() {
               </ScrollView>
             ) : null}
           </>
-        ) : (
+        ) : picks.length > 0 ? (
           <>
             <SectionHeader
               title="Quick picks"
@@ -283,7 +283,7 @@ export default function HomeScreen() {
               ))}
             </ScrollView>
           </>
-        )}
+        ) : null}
 
         {!searching && listedRestaurants.some((merchant) => merchant.localBusinessOptIn) ? (
           <>
@@ -300,7 +300,7 @@ export default function HomeScreen() {
         {restaurantResults.length > 0 ? (
           <>
             <SectionHeader
-              title={searching ? 'Restaurants' : 'All restaurants'}
+              title={searching ? 'Businesses' : 'All businesses'}
               style={styles.section}
             />
             <ScrollView

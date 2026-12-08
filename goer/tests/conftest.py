@@ -34,6 +34,9 @@ def offline(monkeypatch, tmp_path):
         raise RuntimeError(f"test tried to use the network: {address!r}")
 
     monkeypatch.setenv("GOER_CONVERSATION_DB", str(tmp_path / "conversations.sqlite3"))
+    # Guest tests exercise the bundled sample. A developer's .env may point at
+    # a stale loopback backend; tests requiring the live catalog opt in explicitly.
+    monkeypatch.delenv("LOCALGO_API_URL", raising=False)
     # Each test starts with an empty per-principal rate-limit window.
     from goer_localgo.api import guards
     guards.turn_limiter._events.clear()
