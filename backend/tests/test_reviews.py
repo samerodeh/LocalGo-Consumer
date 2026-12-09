@@ -39,6 +39,8 @@ class Database:
 
     async def post(self, _url, **kwargs):
         self.writes.append(kwargs["json"])
+        if _url.endswith("/rpc/localgo_moderate_review"):
+            return Response([{"order_id": ORDER, "status": kwargs["json"]["p_status"]}])
         return Response([], self.post_status)
 
 
@@ -116,3 +118,14 @@ def test_public_summaries_have_aggregate_only(monkeypatch):
     setup(monkeypatch, None)
     result = asyncio.run(reviews.review_summaries())
     assert result["merchants"] == [{"review_count": 1, "average_rating": "5.0"}]
+
+
+def test_admin_moderation_records_verified_actor_and_reason(monkeypatch):
+    db = setup(monkeypatch, None)
+    admin = CustomerSession(user_id=UUID(OWNER), bearer="verified",
+                            app_metadata={"localgo_role": "admin"})
+    result = asyncio.run(reviews.moderate_review(
+        UUID(ORDER), reviews.ModerationInput(status="hidden", reason="  Abusive language  "), admin))
+    assert result == {"order_id": ORDER, "status": "hidden"}
+    assert db.writes[-1] == {"p_order_id": ORDER, "p_actor_id": OWNER,
+                             "p_status": "hidden", "p_reason": "Abusive language"}

@@ -60,3 +60,28 @@ export async function submitOrderReview(orderId: string, rating: number, comment
     body: JSON.stringify({ order_id: orderId, rating, comment }),
   }));
 }
+
+export interface ModeratedReview extends PublicReview {
+  order_id: string;
+  merchant_id: string;
+  status: 'published' | 'hidden';
+}
+
+export async function adminReviews(): Promise<ModeratedReview[]> {
+  if (!API_URL || !supabase) throw new Error('Review moderation is unavailable.');
+  const token = await customerToken();
+  const body = await responseJson(await fetch(`${API_URL}/v1/reviews/admin`, {
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+  return body.reviews;
+}
+
+export async function moderateReview(orderId: string, status: 'published' | 'hidden', reason: string): Promise<void> {
+  if (!API_URL || !supabase) throw new Error('Review moderation is unavailable.');
+  const token = await customerToken();
+  await responseJson(await fetch(`${API_URL}/v1/reviews/admin/${encodeURIComponent(orderId)}/moderate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ status, reason }),
+  }));
+}

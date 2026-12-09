@@ -1,6 +1,6 @@
 """Delivered-order reviews. Public reads never expose customer identifiers."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,9 +9,11 @@ from pydantic import BaseModel, Field
 from .. import config
 from ..auth import CustomerSession, require_customer
 from ..postgrest import REST_URL, client, headers
+from .commercial import require_admin
 
 router = APIRouter(prefix="/v1/reviews", tags=["reviews"])
 Customer = Annotated[CustomerSession, Depends(require_customer)]
+Admin = Annotated[CustomerSession, Depends(require_admin)]
 
 
 def _ready() -> None:
@@ -121,3 +123,38 @@ async def merchant_reviews(merchant_id: str):
             "review_count": stats[0]["review_count"] if stats else 0,
             "average_rating": float(stats[0]["average_rating"]) if stats else None,
             "reviews": reviews_res.json()}
+
+
+class ModerationInput(BaseModel):
+    status: Literal["published", "hidden"]
+    reason: str = Field(min_length=10, max_length=1000)
+
+
+@router.get("/admin")
+async def admin_reviews(_admin: Admin, status: Literal["published", "hidden"] | None = None):
+    _ready()
+    params = {"select": "order_id,merchant_id,rating,comment,status,created_at",
+              "order": "created_at.desc", "limit": "100"}
+    if status:
+        params["status"] = f"eq.{status}"
+    res = await client.get(f"{REST_URL}/localgo_reviews",
+                           headers=headers(service=True), params=params)
+    if res.status_code != 200:
+        raise HTTPException(503, "Could not load reviews for moderation")
+    return {"reviews": res.json()}
+
+
+@router.post("/admin/{order_id}/moderate")
+async def moderate_review(order_id: UUID, body: ModerationInput, admin: Admin):
+    _ready()
+    res = await client.post(
+        f"{REST_URL}/rpc/localgo_moderate_review", headers=headers(service=True),
+        json={"p_order_id": str(order_id), "p_actor_id": str(admin.user_id),
+              "p_status": body.status, "p_reason": body.reason.strip()},
+    )
+    if res.status_code == 400:
+        raise HTTPException(409, "Review not found or status is unchanged")
+    if res.status_code not in (200, 201) or not res.json():
+        raise HTTPException(503, "Could not moderate review")
+    row = res.json()[0]
+    return {"order_id": row["order_id"], "status": row["status"]}

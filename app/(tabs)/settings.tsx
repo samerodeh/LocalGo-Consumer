@@ -148,6 +148,8 @@ export default function SettingsScreen() {
             onPress={() => router.push('/support')} styles={styles} colors={colors} last={!staffRole} />
           {staffRole ? <SettingsRow icon="shield-checkmark-outline" label="Support desk"
             onPress={() => router.push('/support-desk')} styles={styles} colors={colors} last={staffRole !== 'admin'} /> : null}
+          {staffRole === 'admin' ? <SettingsRow icon="chatbox-ellipses-outline" label="Review moderation"
+            onPress={() => router.push('/review-admin')} styles={styles} colors={colors} /> : null}
           {staffRole === 'admin' ? <SettingsRow icon="settings-outline" label="Business settings"
             onPress={() => router.push('/commercial-settings')} styles={styles} colors={colors} last /> : null}
         </Section>

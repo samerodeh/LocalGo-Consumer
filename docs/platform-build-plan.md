@@ -12,7 +12,7 @@ connected-service checks pass. Local code alone is not a release.
 | Live delivery and ETA | Dispatch, claim, progress and photos implemented; approach is foreground-only | Two phones, push and email at every milestone, photo and 400 m tests |
 | English, French and Arabic | English UI only | Every customer checkout/support screen translated, RTL checked on device |
 | Support local businesses | Owner-controlled opt-in field and conditional directory section built; no owner has opted in yet | Connected owner edit and public listing test without inferred claims |
-| Reviews and ratings | False listing ratings removed; delivered-order review UI, API, and restricted schema built | New paid order through delivery and review on device; moderation and abuse checks |
+| Reviews and ratings | False listing ratings removed; delivered-order review UI and API, plus admin hide/restore decisions with audit records built | New paid order through delivery and review on device; connected moderation with a real review and abuse policy checks |
 | Support, complaints and refunds | Order-linked cases, staff triage, and admin-only full Stripe refund with one-per-order reservation, audit trail, idempotent retry, and customer-visible status built; no refund issued yet | Staff account setup, manual reconciliation playbook, customer push/email notification, and sandbox refund test on a real paid order |
 | Promotions, referrals and rewards | Admin-only draft values built; no customer offers or accounting yet | Published rules, eligibility, idempotent ledger and redemption tests |
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |

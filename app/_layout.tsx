@@ -126,6 +126,7 @@ function RootNavigator() {
           <Stack.Screen name="merchant/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="merchant-manage" options={{ presentation: 'modal' }} />
           <Stack.Screen name="merchant-admin" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="review-admin" options={{ presentation: 'modal' }} />
           <Stack.Screen name="address" options={{ presentation: 'modal' }} />
           <Stack.Screen name="payment" options={{ presentation: 'modal' }} />
           <Stack.Screen name="chat" options={{ presentation: 'modal' }} />
