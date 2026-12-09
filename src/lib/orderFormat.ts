@@ -65,6 +65,13 @@ export function needsPickupFollowUp(order: OrderRecord, now = Date.now()): boole
   return Number.isFinite(accepted) && now - accepted >= 2 * 60 * 60 * 1000;
 }
 
+export function needsDriverFollowUp(order: OrderRecord, now = Date.now()): boolean {
+  if (order.status === 'Cancelled' || isDemoOrder(order) ||
+      (order.deliveryStatus !== null && order.deliveryStatus !== 'available')) return false;
+  const placed = new Date(order.placedAt).getTime();
+  return Number.isFinite(placed) && now - placed >= 2 * 60 * 60 * 1000;
+}
+
 /**
  * What to show for an order's state, preferring live delivery progress over the
  * local record's own coarse status.
@@ -92,6 +99,9 @@ export function statusPresentation(order: OrderRecord): StatusPresentation {
     default:
       if (order.status === 'Cancelled') {
         return { label: 'Cancelled', tone: 'muted', icon: 'time-outline' };
+      }
+      if (needsDriverFollowUp(order)) {
+        return { label: 'Awaiting driver update', tone: 'orange', icon: 'time-outline' };
       }
       return { label: 'Order placed', tone: 'navy', icon: 'time-outline' };
   }

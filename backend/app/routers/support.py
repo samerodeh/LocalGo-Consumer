@@ -186,19 +186,27 @@ async def staff_me(staff: Staff):
 
 @router.get("/staff/stalled-deliveries")
 async def stalled_deliveries(_staff: Staff):
-    """Paid deliveries accepted for two hours without a pickup confirmation."""
+    """Paid orders waiting two hours for a driver or pickup confirmation."""
     _ready()
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
-    response = await client.get(
+    available = await client.get(
+        f"{REST_URL}/orders", headers=headers(service=True),
+        params={"payment_intent_id": "not.is.null", "delivery_status": "eq.available",
+                "accepted_by": "is.null", "created_at": f"lte.{cutoff}",
+                "select": "id,order_number,merchant_id,created_at,delivery_status,accepted_at,accepted_by",
+                "order": "created_at.asc", "limit": "100"},
+    )
+    accepted = await client.get(
         f"{REST_URL}/orders", headers=headers(service=True),
         params={"payment_intent_id": "not.is.null", "delivery_status": "eq.accepted",
                 "accepted_at": f"lte.{cutoff}",
-                "select": "id,order_number,merchant_id,accepted_at,accepted_by",
+                "select": "id,order_number,merchant_id,created_at,delivery_status,accepted_at,accepted_by",
                 "order": "accepted_at.asc", "limit": "100"},
     )
-    if response.status_code != 200:
+    if available.status_code != 200 or accepted.status_code != 200:
         raise HTTPException(503, "Could not load stalled deliveries")
-    return {"deliveries": response.json()}
+    return {"deliveries": sorted(available.json() + accepted.json(),
+                                 key=lambda row: row["accepted_at"] or row["created_at"])}
 
 
 @router.get("/staff/cases")

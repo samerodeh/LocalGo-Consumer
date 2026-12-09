@@ -35,6 +35,8 @@ class Database:
         if url.endswith("/drivers"):
             return Response([{"id": OWNER}] if self.driver else [])
         if url.endswith("/orders"):
+            if kwargs["params"].get("delivery_status"):
+                return Response([])
             return Response([{"id": ORDER, "order_total": "25.49"}] if self.owned else [])
         return Response([])
 
@@ -173,12 +175,15 @@ def test_staff_paid_amount_uses_order_record(monkeypatch):
     assert enriched[0]["refundable_amount_cents"] == 2549
 
 
-def test_stalled_queue_filters_paid_accepted_orders_before_cutoff(monkeypatch):
+def test_stalled_queue_filters_paid_unclaimed_and_accepted_orders(monkeypatch):
     db = setup(monkeypatch)
     result = asyncio.run(support.stalled_deliveries(staff()))
     assert "deliveries" in result
-    params = db.reads[0]
-    assert params["payment_intent_id"] == "not.is.null"
-    assert params["delivery_status"] == "eq.accepted"
-    assert params["accepted_at"].startswith("lte.")
-    assert params["limit"] == "100"
+    unclaimed, accepted = db.reads
+    assert unclaimed["payment_intent_id"] == "not.is.null"
+    assert unclaimed["delivery_status"] == "eq.available"
+    assert unclaimed["accepted_by"] == "is.null"
+    assert unclaimed["created_at"].startswith("lte.")
+    assert accepted["delivery_status"] == "eq.accepted"
+    assert accepted["accepted_at"].startswith("lte.")
+    assert accepted["limit"] == "100"

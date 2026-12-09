@@ -21,8 +21,10 @@ export interface StalledDelivery {
   id: string;
   order_number: string;
   merchant_id: string | null;
-  accepted_at: string;
-  accepted_by: string;
+  created_at: string;
+  delivery_status: 'available' | 'accepted';
+  accepted_at: string | null;
+  accepted_by: string | null;
 }
 
 async function request(path: string, init?: RequestInit): Promise<any> {

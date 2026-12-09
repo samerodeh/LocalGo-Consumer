@@ -14,7 +14,7 @@ import { IconButton } from '../../src/components/ui/IconButton';
 import { OrderProgressBar } from '../../src/components/ui/OrderProgressBar';
 import { OrderProofImage } from '../../src/components/OrderProofImage';
 import { useOrdersStore } from '../../src/store/ordersStore';
-import { isInFlight, needsPickupFollowUp, placedAtLabel, statusPresentation } from '../../src/lib/orderFormat';
+import { isInFlight, needsDriverFollowUp, needsPickupFollowUp, placedAtLabel, statusPresentation } from '../../src/lib/orderFormat';
 import type { DeliveryStatus, OrderRecord } from '../../src/types';
 
 /** The delivery's milestones, in order — the same four the customer gets a
@@ -137,6 +137,18 @@ export default function OrderDetailScreen() {
               <Text style={styles.followUpTitle}>No pickup update yet</Text>
               <Text style={styles.followUpBody}>
                 We haven’t received a pickup update from the driver. You can message the driver or contact support about this order.
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {needsDriverFollowUp(order) ? (
+          <View style={styles.followUpCard}>
+            <Ionicons name="information-circle-outline" size={22} color={colors.navy} />
+            <View style={styles.followUpText}>
+              <Text style={styles.followUpTitle}>Still waiting for a driver</Text>
+              <Text style={styles.followUpBody}>
+                Your order has not been accepted by a driver. Contact support so we can check it with the restaurant.
               </Text>
             </View>
           </View>

@@ -73,15 +73,18 @@ export default function SupportDeskScreen() {
         <Text style={{ color: colors.navy, fontWeight: '700' }}>Refresh support desk</Text>
       </Pressable>
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
-      <Text style={{ color: colors.navy, fontSize: 18, fontWeight: '800' }}>Pickup needs follow-up</Text>
-      <Text style={{ color: colors.textLight }}>Paid orders accepted more than two hours ago with no pickup update. Check the delivery before changing its status.</Text>
+      <Text style={{ color: colors.navy, fontSize: 18, fontWeight: '800' }}>Orders needing follow-up</Text>
+      <Text style={{ color: colors.textLight }}>Paid orders waiting more than two hours for a driver or pickup update. Check the order before changing its status.</Text>
       {!loading && stalled.length === 0 ? <Text style={{ color: colors.textLight }}>No deliveries need pickup follow-up.</Text> : null}
       {stalled.map((entry) => <View key={entry.id}
         style={[styles.card, { backgroundColor: colors.white, borderColor: colors.gray200 }]}>
         <Text style={{ color: colors.navy, fontWeight: '800' }}>{entry.order_number}</Text>
-        <Text style={{ color: colors.textLight }}>Accepted {new Date(entry.accepted_at).toLocaleString()}</Text>
+        <Text style={{ color: colors.textLight }}>
+          {entry.delivery_status === 'available' ? 'Waiting for driver since ' : 'Pickup not confirmed since '}
+          {new Date(entry.accepted_at ?? entry.created_at).toLocaleString()}
+        </Text>
         <Text style={{ color: colors.textLight }}>Order ID: {entry.id}</Text>
-        <Text style={{ color: colors.textLight }}>Driver ID: {entry.accepted_by}</Text>
+        {entry.accepted_by ? <Text style={{ color: colors.textLight }}>Driver ID: {entry.accepted_by}</Text> : null}
       </View>)}
       <Text style={{ color: colors.navy, fontSize: 18, fontWeight: '800' }}>Support cases</Text>
       {loading ? <ActivityIndicator color={colors.orange} /> : cases.length === 0 ?
