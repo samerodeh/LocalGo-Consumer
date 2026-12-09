@@ -56,6 +56,29 @@ _CUSTOMER_MILESTONES: dict[str, tuple[str, str]] = {
 }
 
 
+async def send_user_push(user_id: str, title: str, message_body: str,
+                         data: dict[str, str]) -> int:
+    """Internal-only push for support updates; recipient comes from a DB case."""
+    if not config.SUPABASE_SERVICE_ROLE_KEY:
+        return 0
+    tokens_res = await client.get(
+        f"{REST_URL}/push_tokens", headers=headers(service=True),
+        params={"user_id": f"eq.{user_id}", "select": "token"},
+    )
+    if tokens_res.status_code != 200:
+        return 0
+    tokens = [row["token"] for row in tokens_res.json()]
+    if not tokens:
+        return 0
+    response = await client.post(
+        EXPO_PUSH_URL,
+        headers={"content-type": "application/json", "accept": "application/json"},
+        json=[{"to": token, "title": title, "body": message_body,
+               "sound": "default", "data": data} for token in tokens],
+    )
+    return len(tokens) if response.status_code == 200 else 0
+
+
 class NotifyBody(BaseModel):
     orderId: str = Field(min_length=1)
     kind: NotifyKind

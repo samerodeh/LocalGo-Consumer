@@ -79,6 +79,10 @@ function RootNavigator() {
   // named, every order push landed in the chat screen.
   useEffect(() => {
     return onNotificationTapped((data) => {
+      if (data.kind === 'support_update' && typeof data.supportCaseId === 'string') {
+        router.push('/support');
+        return;
+      }
       const orderId = typeof data.orderId === 'string' ? data.orderId : null;
       if (!orderId) return;
       const kind = data.kind as NotifyKind | undefined;

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import config
 from ..auth import CustomerSession, require_customer
 from ..postgrest import REST_URL, client, headers
+from .notify import send_user_push
 
 router = APIRouter(prefix="/v1/support", tags=["support"])
 Customer = Annotated[CustomerSession, Depends(require_customer)]
@@ -229,7 +230,16 @@ async def staff_transition(case_id: UUID, body: TransitionInput, staff: Staff):
     rows = response.json()
     if not rows:
         raise HTTPException(404, "Support case not found")
-    return rows[0]
+    updated = rows[0]
+    if updated.get("requester_type") in ("customer", "driver") and updated.get("customer_id"):
+        title = "LocalGO support is reviewing your request" if body.status == "in_review" else "Your LocalGO support request is resolved"
+        message = "We’re reviewing your request. Open the app to see its status." if body.status == "in_review" else "Open the app to read the resolution and any refund status."
+        try:
+            await send_user_push(str(updated["customer_id"]), title, message,
+                                 {"kind": "support_update", "supportCaseId": str(case_id)})
+        except Exception as exc:  # noqa: BLE001 — a push outage cannot undo a committed decision
+            print(f"[support] case push failed: {type(exc).__name__}")
+    return updated
 
 
 def require_admin(staff: Staff) -> CustomerSession:

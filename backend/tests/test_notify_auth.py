@@ -85,3 +85,26 @@ def test_chat_rejects_non_participant(monkeypatch):
             orderId=ORDER, kind="new_message", senderId=USER,
         ), session()))
     assert error.value.status_code == 403
+
+
+def test_internal_support_push_targets_only_case_owner(monkeypatch):
+    monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "service_stub")
+    calls = []
+
+    class Database:
+        async def get(self, _url, **kwargs):
+            calls.append(kwargs["params"])
+            return Response([{"token": "ExponentPushToken[test]"}])
+
+        async def post(self, _url, **kwargs):
+            calls.append(kwargs["json"])
+            return Response([])
+
+    monkeypatch.setattr(notify_router, "client", Database())
+    sent = asyncio.run(notify_router.send_user_push(
+        USER, "Support update", "See your case in LocalGO",
+        {"kind": "support_update", "supportCaseId": ORDER},
+    ))
+    assert sent == 1
+    assert calls[0]["user_id"] == f"eq.{USER}"
+    assert calls[1][0]["data"]["supportCaseId"] == ORDER

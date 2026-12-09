@@ -109,6 +109,29 @@ def test_staff_transition_records_verified_actor(monkeypatch):
                             "p_status": "in_review", "p_note": "Investigating"}
 
 
+def test_resolved_customer_case_pushes_only_database_owner(monkeypatch):
+    setup(monkeypatch)
+    delivered = []
+
+    class Database:
+        async def post(self, _url, **_kwargs):
+            return Response([{"id": ORDER, "status": "resolved", "customer_id": OWNER,
+                              "requester_type": "customer"}])
+
+    async def push(user_id, title, body, data):
+        delivered.append((user_id, title, body, data))
+        return 1
+
+    monkeypatch.setattr(support, "client", Database())
+    monkeypatch.setattr(support, "send_user_push", push)
+    asyncio.run(support.staff_transition(
+        UUID(ORDER), support.TransitionInput(status="resolved",
+            note="We reviewed your case and resolved it."), staff()))
+    assert delivered[0][0] == OWNER
+    assert delivered[0][3] == {"kind": "support_update", "supportCaseId": ORDER}
+    assert "resolved" in delivered[0][1].lower()
+
+
 def test_staff_list_can_filter_status(monkeypatch):
     db = setup(monkeypatch)
     asyncio.run(support.staff_cases(staff(), "open"))
