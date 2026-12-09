@@ -14,7 +14,7 @@ import { IconButton } from '../../src/components/ui/IconButton';
 import { OrderProgressBar } from '../../src/components/ui/OrderProgressBar';
 import { OrderProofImage } from '../../src/components/OrderProofImage';
 import { useOrdersStore } from '../../src/store/ordersStore';
-import { isInFlight, placedAtLabel, statusPresentation } from '../../src/lib/orderFormat';
+import { isInFlight, needsPickupFollowUp, placedAtLabel, statusPresentation } from '../../src/lib/orderFormat';
 import type { DeliveryStatus, OrderRecord } from '../../src/types';
 
 /** The delivery's milestones, in order — the same four the customer gets a
@@ -28,7 +28,7 @@ const STEPS: {
   {
     key: 'accepted',
     label: 'Driver assigned',
-    detail: 'A driver took your order and is heading to the restaurant.',
+    detail: 'A driver accepted your order. Pickup has not been confirmed yet.',
     icon: 'person-circle-outline',
   },
   {
@@ -128,6 +128,18 @@ export default function OrderDetailScreen() {
             </View>
           ) : null}
         </View>
+
+        {needsPickupFollowUp(order) ? (
+          <View style={styles.followUpCard}>
+            <Ionicons name="information-circle-outline" size={22} color={colors.navy} />
+            <View style={styles.followUpText}>
+              <Text style={styles.followUpTitle}>No pickup update yet</Text>
+              <Text style={styles.followUpBody}>
+                We haven’t received a pickup update from the driver. You can message the driver or contact support about this order.
+              </Text>
+            </View>
+          </View>
+        ) : null}
 
         <DeliveryTimeline order={order} styles={styles} colors={colors} />
 
@@ -254,6 +266,14 @@ const makeStyles = (colors: ThemePalette) =>
     scroll: { padding: space.lg, paddingTop: space.sm, gap: space.lg, paddingBottom: 48 },
     headline: { gap: 6, paddingBottom: space.sm },
     placedAt: { fontSize: 14, color: colors.textLight },
+    followUpCard: {
+      flexDirection: 'row', gap: space.sm, padding: space.lg,
+      borderRadius: radius.xl, backgroundColor: colors.white,
+      ...elevation('card', colors.shadow),
+    },
+    followUpText: { flex: 1, gap: 4 },
+    followUpTitle: { fontSize: 15, fontWeight: '800', color: colors.navy },
+    followUpBody: { fontSize: 13, lineHeight: 19, color: colors.textLight },
     timelineCard: {
       backgroundColor: colors.white,
       borderRadius: radius.xl,

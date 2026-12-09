@@ -57,6 +57,14 @@ export interface StatusPresentation {
   icon: 'time-outline' | 'restaurant-outline' | 'bicycle-outline' | 'navigate-outline' | 'checkmark-circle';
 }
 
+/** Accepted deliveries without a pickup update need a human check. Do not
+ * infer a failed delivery or change the server's status from elapsed time. */
+export function needsPickupFollowUp(order: OrderRecord, now = Date.now()): boolean {
+  if (order.deliveryStatus !== 'accepted' || !order.acceptedAt) return false;
+  const accepted = new Date(order.acceptedAt).getTime();
+  return Number.isFinite(accepted) && now - accepted >= 2 * 60 * 60 * 1000;
+}
+
 /**
  * What to show for an order's state, preferring live delivery progress over the
  * local record's own coarse status.
@@ -69,6 +77,9 @@ export function statusPresentation(order: OrderRecord): StatusPresentation {
   const live: DeliveryStatus | null = order.deliveryStatus;
   switch (live) {
     case 'accepted':
+      if (needsPickupFollowUp(order)) {
+        return { label: 'Awaiting pickup update', tone: 'orange', icon: 'time-outline' };
+      }
       return { label: 'Driver heading to restaurant', tone: 'orange', icon: 'restaurant-outline' };
     case 'picked_up':
       return { label: 'On the way to you', tone: 'orange', icon: 'bicycle-outline' };

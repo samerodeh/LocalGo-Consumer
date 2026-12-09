@@ -138,6 +138,9 @@ export interface OrderRecord {
   /** Latest delivery progress mirrored from the server, refreshed by
    *  `ordersStore.syncDeliveryStatus()`. Null until a driver claims it. */
   deliveryStatus: DeliveryStatus | null;
+  /** Server time when the driver accepted the order. Older local records may
+   *  not have this until their next status sync. */
+  acceptedAt?: string | null;
   /** The photo the driver took of this order at pickup, if they've got there. */
   pickupPhotoURL: string | null;
   /** Proof photo taken at the customer's drop-off spot. */

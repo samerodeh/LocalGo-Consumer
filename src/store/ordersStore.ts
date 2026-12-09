@@ -13,8 +13,8 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const cents = (dollars: number) => Math.round(dollars * 100);
 
-/** How far back to ask the server for delivery progress. Orders older than this
- *  have long since finished; their last known status is already on the record. */
+/** Keep recently completed orders fresh, and always recheck unresolved orders
+ *  so a device that was offline for a week does not freeze their progress. */
 const SYNC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface OrdersState {
@@ -54,6 +54,7 @@ interface OrdersState {
 export interface ServerOrderPatch {
   orderNumber?: string | null;
   deliveryStatus?: DeliveryStatus | null;
+  acceptedAt?: string | null;
   pickupPhotoURL?: string | null;
   dropoffPhotoURL?: string | null;
 }
@@ -80,6 +81,7 @@ function migrate(order: OrderRecord): OrderRecord {
     ...order,
     orderNumber: order.orderNumber ?? null,
     deliveryStatus: order.deliveryStatus ?? null,
+    acceptedAt: order.acceptedAt ?? null,
     pickupPhotoURL: order.pickupPhotoURL ?? null,
     dropoffPhotoURL: order.dropoffPhotoURL ?? null,
   };
@@ -138,6 +140,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
       status: 'Placed',
       orderNumber,
       deliveryStatus: null,
+      acceptedAt: null,
       pickupPhotoURL: null,
       dropoffPhotoURL: null,
       currency: 'cad',
@@ -172,8 +175,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     const email = get().ownerEmail;
     if (!email || !isSupabaseConfigured || !supabase) return;
 
-    const recent = get().orders.filter(
-      (o) => Date.now() - new Date(o.placedAt).getTime() < SYNC_WINDOW_MS,
+    const recent = get().orders.filter((o) =>
+      o.deliveryStatus !== 'delivered' ||
+      Date.now() - new Date(o.placedAt).getTime() < SYNC_WINDOW_MS,
     );
     if (recent.length === 0) return;
 
@@ -181,7 +185,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     // lookup — no join table, no matching on payment intent.
     const { data, error } = await supabase
       .from('orders')
-      .select('id, order_number, delivery_status, pickup_photo_url, dropoff_photo_url')
+      .select('id, order_number, delivery_status, accepted_at, pickup_photo_url, dropoff_photo_url')
       .in(
         'id',
         recent.map((o) => o.id),
@@ -196,6 +200,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
       const next = merge(order, {
         orderNumber: row.order_number as string | null,
         deliveryStatus: row.delivery_status as DeliveryStatus | null,
+        acceptedAt: row.accepted_at as string | null,
         pickupPhotoURL: row.pickup_photo_url as string | null,
         dropoffPhotoURL: row.dropoff_photo_url as string | null,
       });
@@ -241,12 +246,14 @@ function merge(order: OrderRecord, patch: ServerOrderPatch): OrderRecord {
     ...order,
     orderNumber: patch.orderNumber ?? order.orderNumber,
     deliveryStatus: patch.deliveryStatus ?? order.deliveryStatus,
+    acceptedAt: patch.acceptedAt ?? order.acceptedAt,
     pickupPhotoURL: patch.pickupPhotoURL ?? order.pickupPhotoURL,
     dropoffPhotoURL: patch.dropoffPhotoURL ?? order.dropoffPhotoURL,
   };
   const same =
     next.orderNumber === order.orderNumber &&
     next.deliveryStatus === order.deliveryStatus &&
+    next.acceptedAt === order.acceptedAt &&
     next.pickupPhotoURL === order.pickupPhotoURL &&
     next.dropoffPhotoURL === order.dropoffPhotoURL;
   return same ? order : next;

@@ -80,6 +80,7 @@ export function useOrderTracking(): {
     useOrdersStore.getState().updateFromServer(item.id, {
       orderNumber: item.orderNumber,
       deliveryStatus: item.deliveryStatus,
+      acceptedAt: row.accepted_at,
       pickupPhotoURL: row.pickup_photo_url,
       dropoffPhotoURL: row.dropoff_photo_url,
     });
