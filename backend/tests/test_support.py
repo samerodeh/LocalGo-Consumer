@@ -24,13 +24,16 @@ class Response:
 
 
 class Database:
-    def __init__(self, owned):
+    def __init__(self, owned, driver=True):
         self.owned = owned
+        self.driver = driver
         self.writes = []
         self.reads = []
 
     async def get(self, url, **kwargs):
         self.reads.append(kwargs["params"])
+        if url.endswith("/drivers"):
+            return Response([{"id": OWNER}] if self.driver else [])
         if url.endswith("/orders"):
             return Response([{"id": ORDER, "order_total": "25.49"}] if self.owned else [])
         return Response([])
@@ -42,9 +45,9 @@ class Database:
         return Response([{"id": "case", **kwargs["json"], "status": "open"}])
 
 
-def setup(monkeypatch, owned=True):
+def setup(monkeypatch, owned=True, driver=True):
     monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "service_stub")
-    db = Database(owned)
+    db = Database(owned, driver)
     monkeypatch.setattr(support, "client", db)
     return db
 
@@ -110,6 +113,35 @@ def test_staff_list_can_filter_status(monkeypatch):
     db = setup(monkeypatch)
     asyncio.run(support.staff_cases(staff(), "open"))
     assert db.reads[0]["status"] == "eq.open"
+
+
+def test_driver_support_requires_verified_driver_profile(monkeypatch):
+    db = setup(monkeypatch, driver=False)
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(support.require_driver(customer()))
+    assert error.value.status_code == 403
+    assert db.writes == []
+
+
+def test_driver_cannot_link_another_delivery(monkeypatch):
+    db = setup(monkeypatch, owned=False)
+    body = support.CaseInput(order_id=UUID(ORDER), category="delivery",
+                             message="Pickup address is incorrect")
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(support.create_driver_case(body, customer()))
+    assert error.value.status_code == 404
+    assert db.writes == []
+
+
+def test_driver_case_is_marked_and_scoped(monkeypatch):
+    db = setup(monkeypatch)
+    body = support.CaseInput(order_id=UUID(ORDER), category="delivery",
+                             message="Pickup address is incorrect")
+    asyncio.run(support.create_driver_case(body, customer()))
+    assert db.reads[0]["accepted_by"] == f"eq.{OWNER}"
+    assert db.writes[0]["requester_type"] == "driver"
+    asyncio.run(support.driver_cases(customer()))
+    assert db.reads[-1]["requester_type"] == "eq.driver"
 
 
 def test_staff_paid_amount_uses_order_record(monkeypatch):

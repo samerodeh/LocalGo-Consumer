@@ -5,6 +5,7 @@ export type CaseCategory = 'delivery' | 'missing_item' | 'payment' | 'other';
 export interface SupportCase {
   id: string;
   order_id: string | null;
+  requester_type: 'customer' | 'driver';
   category: CaseCategory;
   message: string;
   status: 'open' | 'in_review' | 'resolved';

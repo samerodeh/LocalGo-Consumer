@@ -73,13 +73,14 @@ export default function SupportDeskScreen() {
             <Text style={{ color: colors.orange, fontWeight: '700' }}>{entry.status.replace('_', ' ')}</Text>
           </View>
           <Text style={{ color: colors.textLight }}>{new Date(entry.created_at).toLocaleDateString()}</Text>
+          <Text style={{ color: colors.textLight }}>From {entry.requester_type === 'driver' ? 'driver' : 'customer'}</Text>
           {entry.order_id ? <Text style={{ color: colors.textLight }}>Order {entry.order_id.slice(0, 8)}</Text> : null}
           <Text style={{ color: colors.navy }}>{entry.message}</Text>
           {entry.resolution_note ? <Text style={{ color: colors.navy }}>Resolution: {entry.resolution_note}</Text> : null}
           {entry.refund ? <Text style={{ color: colors.navy }}>
             Refund {entry.refund.status}: C${(entry.refund.amount_cents / 100).toFixed(2)}
           </Text> : null}
-          {role === 'admin' && entry.order_id && entry.status === 'in_review' && (!entry.refund || entry.refund.status === 'pending') && entry.refundable_amount_cents ?
+          {role === 'admin' && entry.requester_type === 'customer' && entry.order_id && entry.status === 'in_review' && (!entry.refund || entry.refund.status === 'pending') && entry.refundable_amount_cents ?
             <Pressable disabled={working !== null} onPress={() => void refund(entry)}
               style={styles.action} accessibilityRole="button"
               accessibilityLabel={entry.refund ? 'Check refund status' : confirmRefund === entry.id ? 'Confirm full refund' : 'Review full refund'}>
