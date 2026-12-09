@@ -58,16 +58,19 @@ export function OrderReceipt({ order }: { order: OrderRecord }) {
               <Text style={styles.itemName} numberOfLines={2}>
                 {item.name}
               </Text>
-              <Text style={styles.itemPrice}>{money(item.lineTotalCents)}</Text>
+              {order.receiptDetailAvailable !== false ?
+                <Text style={styles.itemPrice}>{money(item.lineTotalCents)}</Text> : null}
             </View>
           );
         })}
 
         <View style={styles.divider} />
 
-        <TotalRow label="Subtotal" value={money(order.subtotalCents)} styles={styles} />
-        <TotalRow label="Delivery fee" value={money(order.deliveryFeeCents)} styles={styles} />
-        <TotalRow label="Driver tip" value={money(order.tipCents)} styles={styles} />
+        {order.receiptDetailAvailable !== false ? <>
+          <TotalRow label="Subtotal" value={money(order.subtotalCents)} styles={styles} />
+          <TotalRow label="Delivery fee" value={money(order.deliveryFeeCents)} styles={styles} />
+          <TotalRow label="Driver tip" value={money(order.tipCents)} styles={styles} />
+        </> : <Text style={styles.demoNote}>Item prices and fee breakdown are unavailable for this older order.</Text>}
         <View style={styles.divider} />
         <View style={styles.totalRow}>
           <Text style={styles.grandLabel}>Total</Text>

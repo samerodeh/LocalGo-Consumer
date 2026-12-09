@@ -10,6 +10,8 @@ import type {
 import { loadOrders, saveOrders } from '../lib/storage';
 import { restaurantById } from '../data/restaurants';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { API_URL } from '../lib/api';
+import { fromCloud, type CloudOrder } from '../lib/orderHistory';
 
 const cents = (dollars: number) => Math.round(dollars * 100);
 
@@ -19,6 +21,7 @@ const SYNC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface OrdersState {
   ownerEmail: string | null;
+  historyError: string | null;
   orders: OrderRecord[];
   /** Distinct restaurants the user has ordered from, most-recent first. */
   recentRestaurants: Restaurant[];
@@ -43,6 +46,7 @@ interface OrdersState {
   }) => Promise<OrderRecord>;
   /** Refresh delivery progress for recent orders from the shared orders table. */
   syncDeliveryStatus: () => Promise<void>;
+  syncCloudHistory: () => Promise<void>;
   /** Merge server-owned fields into one local record. The single write path for
    *  everything the backend knows and the device doesn't — used by the status
    *  sync, the realtime tracking feed, and dispatch handing back the order
@@ -84,6 +88,7 @@ function migrate(order: OrderRecord): OrderRecord {
     acceptedAt: order.acceptedAt ?? null,
     pickupPhotoURL: order.pickupPhotoURL ?? null,
     dropoffPhotoURL: order.dropoffPhotoURL ?? null,
+    receiptDetailAvailable: order.receiptDetailAvailable ?? true,
   };
 }
 
@@ -91,14 +96,15 @@ let ownerGeneration = 0;
 
 export const useOrdersStore = create<OrdersState>((set, get) => ({
   ownerEmail: null,
+  historyError: null,
   orders: [],
   recentRestaurants: [],
 
   configure: async (email) => {
     const epoch = ++ownerGeneration;
-    set({ ownerEmail: email, orders: [], recentRestaurants: [] });
+    set({ ownerEmail: email, historyError: null, orders: [], recentRestaurants: [] });
     if (!email) {
-      set({ ownerEmail: null, orders: [], recentRestaurants: [] });
+      set({ ownerEmail: null, historyError: null, orders: [], recentRestaurants: [] });
       return;
     }
     const orders = (await loadOrders(email))
@@ -107,7 +113,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     if (epoch !== ownerGeneration) return;
     set({ ownerEmail: email, orders, recentRestaurants: deriveRecent(orders) });
     // Catch up on anything the drivers did while this account was signed out.
-    void get().syncDeliveryStatus();
+    void get().syncCloudHistory().then(() => get().syncDeliveryStatus());
   },
 
   record: async ({
@@ -149,6 +155,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
       tipCents: cents(tip),
       totalCents: cents(total),
       paymentIntentID,
+      receiptDetailAvailable: true,
       items: lines.map((line) => ({
         id: Crypto.randomUUID(),
         menuItemID: line.item.id,
@@ -211,6 +218,55 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     if (!changed) return;
     await saveOrders(email, orders);
     set({ orders });
+  },
+
+  syncCloudHistory: async () => {
+    const email = get().ownerEmail;
+    if (!email || !API_URL || !supabase) return;
+    const { data } = await supabase.auth.getSession();
+    if (!data.session?.access_token) return;
+    let response: Response;
+    try {
+      response = await fetch(`${API_URL}/v1/orders/mine`, {
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+      });
+    } catch {
+      if (get().ownerEmail === email) set({ historyError: 'Could not refresh cloud orders. Showing saved orders.' });
+      return;
+    }
+    if (!response.ok) {
+      if (get().ownerEmail === email) set({ historyError: 'Could not refresh cloud orders. Showing saved orders.' });
+      return;
+    }
+    let body: { orders?: CloudOrder[] };
+    try { body = await response.json(); }
+    catch { return; }
+    if (!Array.isArray(body.orders) || get().ownerEmail !== email) return;
+    if (get().historyError) set({ historyError: null });
+    const local = new Map(get().orders.map((order) => [order.id, order]));
+    let changed = false;
+    for (const row of body.orders as CloudOrder[]) {
+      if (!row.id || !row.created_at) continue;
+      const existing = local.get(row.id);
+      if (existing) {
+        const next = merge(existing, {
+          orderNumber: row.order_number,
+          deliveryStatus: row.delivery_status,
+          acceptedAt: row.accepted_at,
+          pickupPhotoURL: row.pickup_photo_url,
+          dropoffPhotoURL: row.dropoff_photo_url,
+        });
+        if (next !== existing) { local.set(row.id, next); changed = true; }
+      } else {
+        local.set(row.id, fromCloud(row, email));
+        changed = true;
+      }
+    }
+    if (!changed || get().ownerEmail !== email) return;
+    const orders = [...local.values()].sort((a, b) =>
+      new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime());
+    set({ orders, recentRestaurants: deriveRecent(orders) });
+    await saveOrders(email, orders);
   },
 
   updateFromServer: (orderId, patch) => {

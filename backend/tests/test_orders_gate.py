@@ -207,8 +207,39 @@ def test_paid_order_uses_server_items_and_verified_customer(client, stripe_on, s
     assert db.row["items_subtotal_cents"] == 1100
     assert db.row["delivery_fee_cents"] == 500
     assert db.row["tip_cents"] == 0
+    assert db.row["receipt_lines"] == [{
+        "item_id": "cheese-pizza-slice", "name": pricing.name_for("cheese-pizza-slice"),
+        "quantity": 2, "unit_price_cents": 550, "line_total_cents": 1100,
+    }]
     assert db.row["items"] == [f"2× {pricing.name_for('cheese-pizza-slice')}"]
     assert db.request_headers["apikey"] == "service_stub"
+
+
+def test_customer_history_is_scoped_to_verified_user(client, supabase_on, monkeypatch):
+    async def customer(_authorization):
+        return CustomerSession(uuid.UUID(CUSTOMER_ID), "verified")
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return [{"id": ORDER_ID, "order_number": "#LG-1234"}]
+
+    class Database:
+        params = None
+
+        async def get(self, _url, **kwargs):
+            self.params = kwargs["params"]
+            return Response()
+
+    db = Database()
+    monkeypatch.setattr(orders, "require_customer", customer)
+    monkeypatch.setattr(orders, "client", db)
+    response = client.get("/v1/orders/mine", headers={"Authorization": "Bearer verified"})
+    assert response.status_code == 200
+    assert response.json()["orders"][0]["id"] == ORDER_ID
+    assert db.params["customer_id"] == f"eq.{CUSTOMER_ID}"
+    assert db.params["payment_intent_id"] == "not.is.null"
 
 
 @pytest.mark.parametrize("lat, lng, label", [

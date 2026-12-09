@@ -80,13 +80,14 @@ export default function OrderDetailScreen() {
   // live while this screen is open (the realtime tracker writes into the store).
   const orders = useOrdersStore((s) => s.orders);
   const syncDeliveryStatus = useOrdersStore((s) => s.syncDeliveryStatus);
+  const syncCloudHistory = useOrdersStore((s) => s.syncCloudHistory);
   const order = useMemo(() => orders.find((o) => o.id === id), [orders, id]);
 
   // A push can open this screen straight from a cold start, before the store
   // has caught up with what the driver did.
   useEffect(() => {
-    void syncDeliveryStatus();
-  }, [syncDeliveryStatus]);
+    void syncCloudHistory().then(syncDeliveryStatus);
+  }, [syncCloudHistory, syncDeliveryStatus]);
 
   if (!order) {
     return (

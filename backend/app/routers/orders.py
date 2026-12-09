@@ -263,6 +263,11 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         "items_subtotal_cents": priced_quote.subtotal_cents if priced_quote else None,
         "delivery_fee_cents": priced_quote.delivery_fee_cents if priced_quote else None,
         "tip_cents": priced_quote.tip_cents if priced_quote else None,
+        "receipt_lines": [{"item_id": line.item_id, "name": line.name,
+                           "quantity": line.quantity,
+                           "unit_price_cents": line.unit_price_cents,
+                           "line_total_cents": line.line_total_cents}
+                          for line in priced_quote.lines] if priced_quote else None,
         # Routing distance is unknown until the merchant and destination are
         # geocoded on the server. Never show a fixed estimate as real distance.
         "distance_km": None,
@@ -310,6 +315,25 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
     # order_number is returned so the app can show the customer the same
     # reference the drivers and every push notification use.
     return {"id": order_id, "order_number": order_number}
+
+
+@router.get("/v1/orders/mine")
+async def customer_order_history(authorization: str | None = Header(default=None)):
+    """Restore the signed-in customer's paid receipts on another device."""
+    _require_supabase()
+    if not config.SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(503, "Order history is not configured")
+    customer = await require_customer(authorization)
+    response = await client.get(
+        f"{REST_URL}/orders", headers=headers(service=True),
+        params={"customer_id": f"eq.{customer.user_id}",
+                "payment_intent_id": "not.is.null",
+                "select": "id,order_number,merchant_id,restaurant_name,created_at,delivery_status,accepted_at,pickup_photo_url,dropoff_photo_url,dropoff_address,items,receipt_lines,items_subtotal_cents,delivery_fee_cents,tip_cents,order_total,payment_intent_id",
+                "order": "created_at.desc", "limit": "100"},
+    )
+    if response.status_code != 200:
+        raise HTTPException(503, "Could not load order history")
+    return {"orders": response.json()}
 
 
 def _map_row(row: dict[str, Any], overlay: dict[str, Any] | None) -> dict[str, Any]:

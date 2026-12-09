@@ -151,6 +151,8 @@ export interface OrderRecord {
   tipCents: number;
   totalCents: number;
   paymentIntentID: string;
+  /** False when an older server order predates verified line-price snapshots. */
+  receiptDetailAvailable?: boolean;
   items: OrderItemRecord[];
   // Delivery address snapshot, copied at checkout time.
   deliveryAddressLine: string;

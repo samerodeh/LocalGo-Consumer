@@ -34,27 +34,29 @@ import type { OrderRecord } from '../../src/types';
  * is a scrollable record of past orders. Tapping any of them opens the full
  * receipt.
  *
- * Reads entirely from local storage — orders are persisted per account — and
- * pulls live delivery progress in on top when a backend is configured, so the
- * screen is fully functional offline and in demo mode.
+ * Cached per account for offline reading; when signed in it restores paid
+ * orders from the server, including orders placed on another device.
  */
 export default function OrdersScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const orders = useOrdersStore((s) => s.orders);
+  const historyError = useOrdersStore((s) => s.historyError);
   const syncDeliveryStatus = useOrdersStore((s) => s.syncDeliveryStatus);
+  const syncCloudHistory = useOrdersStore((s) => s.syncCloudHistory);
   const [refreshing, setRefreshing] = useState(false);
 
   useFocusEffect(useCallback(() => {
-    void syncDeliveryStatus();
-  }, [syncDeliveryStatus]));
+    void syncCloudHistory().then(syncDeliveryStatus);
+  }, [syncCloudHistory, syncDeliveryStatus]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    await syncCloudHistory();
     await syncDeliveryStatus();
     setRefreshing(false);
-  }, [syncDeliveryStatus]);
+  }, [syncCloudHistory, syncDeliveryStatus]);
 
   const { active, past } = useMemo(() => {
     const active: OrderRecord[] = [];
@@ -81,6 +83,7 @@ export default function OrdersScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.orange} />
         }
       >
+        {historyError ? <Text style={{ color: colors.textLight }}>{historyError}</Text> : null}
         {orders.length === 0 ? (
           <View style={styles.empty}>
             <EmptyState
