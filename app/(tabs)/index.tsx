@@ -46,6 +46,9 @@ export default function HomeScreen() {
   const [searchText, setSearchText] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>('recommended');
+  const [openOnly, setOpenOnly] = useState(false);
+  const [localOnly, setLocalOnly] = useState(false);
+  const [merchantType, setMerchantType] = useState<'all' | 'restaurant' | 'grocery' | 'retail'>('all');
   const [ratings, setRatings] = useState<Record<string, ReviewSummary>>({});
   const [directory, setDirectory] = useState<Restaurant[]>([]);
   const [directoryLoading, setDirectoryLoading] = useState(true);
@@ -96,12 +99,20 @@ export default function HomeScreen() {
 
   // A typed search wins over a selected category; either one switches Home into results mode.
   const query = searchText.trim() || category || '';
-  const searching = query.length > 0;
+  const searching = query.length > 0 || openOnly || localOnly || merchantType !== 'all';
+  const filteredDirectory = useMemo(() => listedRestaurants.filter((merchant) =>
+    (!openOnly || merchant.isOpen) &&
+    (!localOnly || merchant.localBusinessOptIn) &&
+    (merchantType === 'all' || merchant.merchantType === merchantType)
+  ), [listedRestaurants, openOnly, localOnly, merchantType]);
   const restaurantResults = useMemo(
-    () => sortRestaurants(searchRestaurants(query, listedRestaurants), sort),
-    [query, sort, listedRestaurants],
+    () => sortRestaurants(searchRestaurants(query, filteredDirectory), sort),
+    [query, sort, filteredDirectory],
   );
-  const dishResults = useMemo(() => searchDishes(query, 12, listedRestaurants), [query, listedRestaurants]);
+  const dishResults = useMemo(() => query ? searchDishes(query, 12, filteredDirectory) : [], [query, filteredDirectory]);
+  const clearDiscovery = () => {
+    setSearchText(''); setCategory(null); setOpenOnly(false); setLocalOnly(false); setMerchantType('all');
+  };
 
   const openRestaurant = (id: string) => {
     const listing = listedRestaurants.find((merchant) => merchant.id === id);
@@ -194,6 +205,14 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <Chip label="Open now" icon="time-outline" active={openOnly} onPress={() => setOpenOnly((value) => !value)} />
+          <Chip label="Support local" icon="heart-outline" active={localOnly} onPress={() => setLocalOnly((value) => !value)} />
+          {(['all', 'restaurant', 'grocery', 'retail'] as const).map((type) =>
+            <Chip key={type} label={{ all: 'All types', restaurant: 'Restaurants', grocery: 'Groceries', retail: 'Shops' }[type]}
+              active={merchantType === type} onPress={() => setMerchantType(type)} />)}
+        </ScrollView>
+
         {/* Categories */}
         <View style={{ marginTop: space.xl }}>
           <CategoryRail
@@ -223,13 +242,10 @@ export default function HomeScreen() {
         {searching ? (
           <>
             <SectionHeader
-              title={`Results for “${query}”`}
+              title={query ? `Results for “${query}”` : 'Filtered businesses'}
               subtitle={`${dishResults.length} dish${dishResults.length === 1 ? '' : 'es'} and ${restaurantResults.length} business${restaurantResults.length === 1 ? '' : 'es'}`}
               actionLabel="Clear"
-              onAction={() => {
-                setSearchText('');
-                setCategory(null);
-              }}
+              onAction={clearDiscovery}
               style={styles.section}
             />
             {dishResults.length === 0 && restaurantResults.length === 0 ? (
@@ -237,12 +253,9 @@ export default function HomeScreen() {
                 <EmptyState
                   icon="search"
                   title="No matches"
-                  body={`Nothing on LocalGO matches “${query}”. Try a dish like pizza or kabab.`}
+                  body={query ? `Nothing on LocalGO matches “${query}”. Try another dish or change the filters.` : 'No businesses match these filters right now.'}
                   actionLabel="Clear search"
-                  onAction={() => {
-                    setSearchText('');
-                    setCategory(null);
-                  }}
+                  onAction={clearDiscovery}
                 />
               </View>
             ) : null}

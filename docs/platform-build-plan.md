@@ -7,7 +7,7 @@ connected-service checks pass. Local code alone is not a release.
 | Area | Current state | Acceptance gate |
 | --- | --- | --- |
 | Registration and account recovery | Consumer and driver flows exist; provider and SMTP setup remain external | Real Android sign-up, sign-in, recovery, sign-out and account-switch tests |
-| Montreal merchant directory | Dev database has managed publication: Al Taib published, Château Kabab draft; public API, owner/admin controls, checkout and Montreal-hours gates, and search from published data built. Merchant ownership and real hours are not configured; distance claims removed | Confirm merchant ownership and real hours/categories, computed distances, connected owner/admin and search/filter tests |
+| Montreal merchant directory | Dev database has managed publication: Al Taib published, Château Kabab draft; public API, owner/admin controls, checkout and Montreal-hours gates, text search, sort, and open/local/type filters from published data built. Merchant ownership and real hours are not configured; distance claims removed | Confirm merchant ownership and real hours/categories, computed distances, connected owner/admin and device filter tests |
 | Secure checkout and clear pricing | Stripe and server-cart quote exist; older paid path now binds customer and item IDs; native release unverified | Server-priced CAD total visible before pay; payment, retry, refund and dispatch tests |
 | Live delivery and ETA | Dispatch, claim, progress and photos implemented; approach is foreground-only | Two phones, push and email at every milestone, photo and 400 m tests |
 | English, French and Arabic | English UI only | Every customer checkout/support screen translated, RTL checked on device |
