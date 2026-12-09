@@ -242,6 +242,16 @@ def test_customer_history_is_scoped_to_verified_user(client, supabase_on, monkey
     assert db.params["payment_intent_id"] == "not.is.null"
 
 
+def test_old_zero_distance_is_not_presented_as_a_measured_route():
+    row = {"id": ORDER_ID, "order_number": "#LG-1234",
+           "restaurant_name": "Al Taib", "restaurant_address": "2125 Guy St",
+           "customer_name": "Customer", "dropoff_address": "1455 De Maisonneuve",
+           "item_count": 1, "order_total": "10.00", "distance_km": "0",
+           "created_at": "2026-12-09T12:00:00Z"}
+    assert orders._map_row(row, None)["distanceKm"] is None
+    assert orders._map_row({**row, "distance_km": "2.4"}, None)["distanceKm"] == 2.4
+
+
 @pytest.mark.parametrize("lat, lng, label", [
     (0, 0, "the never-geocoded sentinel"),
     (91, 0, "latitude out of range"),

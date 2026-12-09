@@ -347,7 +347,8 @@ def _map_row(row: dict[str, Any], overlay: dict[str, Any] | None) -> dict[str, A
         "dropoffAddress": row["dropoff_address"],
         "itemCount": row["item_count"],
         "orderTotal": float(row["order_total"]),
-        "distanceKm": float(row["distance_km"]) if row.get("distance_km") is not None else None,
+        "distanceKm": float(row["distance_km"]) if row.get("distance_km") is not None
+                      and float(row["distance_km"]) > 0 else None,
         "status": overlay["status"] if overlay else "available",
         "statusUpdatedAt": overlay["updated_at"] if overlay else None,
         "acceptedBy": row.get("accepted_by"),
