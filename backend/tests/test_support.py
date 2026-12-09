@@ -148,3 +148,14 @@ def test_staff_paid_amount_uses_order_record(monkeypatch):
     setup(monkeypatch)
     enriched = asyncio.run(support._with_paid_order_amounts([{"id": "case", "order_id": ORDER}]))
     assert enriched[0]["refundable_amount_cents"] == 2549
+
+
+def test_stalled_queue_filters_paid_accepted_orders_before_cutoff(monkeypatch):
+    db = setup(monkeypatch)
+    result = asyncio.run(support.stalled_deliveries(staff()))
+    assert "deliveries" in result
+    params = db.reads[0]
+    assert params["payment_intent_id"] == "not.is.null"
+    assert params["delivery_status"] == "eq.accepted"
+    assert params["accepted_at"].startswith("lte.")
+    assert params["limit"] == "100"

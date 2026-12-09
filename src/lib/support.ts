@@ -17,6 +17,13 @@ export interface StaffCase extends SupportCase {
   customer_id: string;
   refundable_amount_cents: number | null;
 }
+export interface StalledDelivery {
+  id: string;
+  order_number: string;
+  merchant_id: string | null;
+  accepted_at: string;
+  accepted_by: string;
+}
 
 async function request(path: string, init?: RequestInit): Promise<any> {
   if (!API_URL || !supabase) throw new Error('Support is temporarily unavailable.');
@@ -53,6 +60,11 @@ export async function supportStaffRole(): Promise<'support' | 'admin' | null> {
 export async function listStaffCases(): Promise<StaffCase[]> {
   const body = await request('/staff/cases');
   return body.cases;
+}
+
+export async function listStalledDeliveries(): Promise<StalledDelivery[]> {
+  const body = await request('/staff/stalled-deliveries');
+  return body.deliveries;
 }
 
 export async function transitionSupportCase(id: string, status: 'in_review' | 'resolved', note: string): Promise<StaffCase> {

@@ -183,6 +183,23 @@ async def staff_me(staff: Staff):
     return {"role": staff.app_metadata["localgo_role"]}
 
 
+@router.get("/staff/stalled-deliveries")
+async def stalled_deliveries(_staff: Staff):
+    """Paid deliveries accepted for two hours without a pickup confirmation."""
+    _ready()
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    response = await client.get(
+        f"{REST_URL}/orders", headers=headers(service=True),
+        params={"payment_intent_id": "not.is.null", "delivery_status": "eq.accepted",
+                "accepted_at": f"lte.{cutoff}",
+                "select": "id,order_number,merchant_id,accepted_at,accepted_by",
+                "order": "accepted_at.asc", "limit": "100"},
+    )
+    if response.status_code != 200:
+        raise HTTPException(503, "Could not load stalled deliveries")
+    return {"deliveries": response.json()}
+
+
 @router.get("/staff/cases")
 async def staff_cases(staff: Staff, status: Literal["open", "in_review", "resolved"] | None = None):
     _ready()

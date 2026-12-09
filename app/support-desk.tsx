@@ -5,12 +5,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../src/theme/ThemeContext';
 import { radius, space } from '../src/theme/theme';
-import { listStaffCases, refundSupportCase, supportStaffRole, transitionSupportCase, type StaffCase } from '../src/lib/support';
+import { listStaffCases, listStalledDeliveries, refundSupportCase, supportStaffRole, transitionSupportCase,
+  type StaffCase, type StalledDelivery } from '../src/lib/support';
 
 export default function SupportDeskScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [cases, setCases] = useState<StaffCase[]>([]);
+  const [stalled, setStalled] = useState<StalledDelivery[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [working, setWorking] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -19,7 +21,10 @@ export default function SupportDeskScreen() {
   const [confirmRefund, setConfirmRefund] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    try { setCases(await listStaffCases()); setError(null); }
+    try {
+      const [nextCases, nextStalled] = await Promise.all([listStaffCases(), listStalledDeliveries()]);
+      setCases(nextCases); setStalled(nextStalled); setError(null);
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load cases.'); }
     finally { setLoading(false); }
   }, []);
@@ -64,7 +69,21 @@ export default function SupportDeskScreen() {
     </View>
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={{ color: colors.textLight }}>Review requests and record a clear resolution. Admins can issue one full refund for a paid order after review.</Text>
+      <Pressable onPress={() => void refresh()} accessibilityRole="button" style={styles.action}>
+        <Text style={{ color: colors.navy, fontWeight: '700' }}>Refresh support desk</Text>
+      </Pressable>
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
+      <Text style={{ color: colors.navy, fontSize: 18, fontWeight: '800' }}>Pickup needs follow-up</Text>
+      <Text style={{ color: colors.textLight }}>Paid orders accepted more than two hours ago with no pickup update. Check the delivery before changing its status.</Text>
+      {!loading && stalled.length === 0 ? <Text style={{ color: colors.textLight }}>No deliveries need pickup follow-up.</Text> : null}
+      {stalled.map((entry) => <View key={entry.id}
+        style={[styles.card, { backgroundColor: colors.white, borderColor: colors.gray200 }]}>
+        <Text style={{ color: colors.navy, fontWeight: '800' }}>{entry.order_number}</Text>
+        <Text style={{ color: colors.textLight }}>Accepted {new Date(entry.accepted_at).toLocaleString()}</Text>
+        <Text style={{ color: colors.textLight }}>Order ID: {entry.id}</Text>
+        <Text style={{ color: colors.textLight }}>Driver ID: {entry.accepted_by}</Text>
+      </View>)}
+      <Text style={{ color: colors.navy, fontSize: 18, fontWeight: '800' }}>Support cases</Text>
       {loading ? <ActivityIndicator color={colors.orange} /> : cases.length === 0 ?
         <Text style={{ color: colors.textLight }}>No cases to show.</Text> : cases.map((entry) =>
         <View key={entry.id} style={[styles.card, { backgroundColor: colors.white, borderColor: colors.gray200 }]}>
