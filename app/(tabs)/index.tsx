@@ -51,6 +51,8 @@ export default function HomeScreen() {
   const [openOnly, setOpenOnly] = useState(false);
   const [localOnly, setLocalOnly] = useState(false);
   const [merchantType, setMerchantType] = useState<'all' | 'restaurant' | 'grocery' | 'retail'>('all');
+  const [maxEta, setMaxEta] = useState<30 | 45 | null>(null);
+  const [maxFee, setMaxFee] = useState<0 | 300 | 500 | null>(null);
   const [ratings, setRatings] = useState<Record<string, ReviewSummary>>({});
   const [directory, setDirectory] = useState<Restaurant[]>([]);
   const [directoryLoading, setDirectoryLoading] = useState(true);
@@ -104,19 +106,23 @@ export default function HomeScreen() {
 
   // A typed search wins over a selected category; either one switches Home into results mode.
   const query = searchText.trim() || category || '';
-  const searching = query.length > 0 || openOnly || localOnly || merchantType !== 'all';
+  const searching = query.length > 0 || openOnly || localOnly || merchantType !== 'all'
+    || maxEta !== null || maxFee !== null;
   const filteredDirectory = useMemo(() => listedRestaurants.filter((merchant) =>
     (!openOnly || merchant.isOpen) &&
     (!localOnly || merchant.localBusinessOptIn) &&
-    (merchantType === 'all' || merchant.merchantType === merchantType)
-  ), [listedRestaurants, openOnly, localOnly, merchantType]);
+    (merchantType === 'all' || merchant.merchantType === merchantType) &&
+    (maxEta === null || (merchant.deliveryEtaMinutes != null && merchant.deliveryEtaMinutes <= maxEta)) &&
+    (maxFee === null || (merchant.deliveryFeeCents != null && merchant.deliveryFeeCents <= maxFee))
+  ), [listedRestaurants, openOnly, localOnly, merchantType, maxEta, maxFee]);
   const restaurantResults = useMemo(
     () => sortRestaurants(searchRestaurants(query, filteredDirectory), sort),
     [query, sort, filteredDirectory],
   );
   const dishResults = useMemo(() => query ? searchDishes(query, 12, filteredDirectory) : [], [query, filteredDirectory]);
   const clearDiscovery = () => {
-    setSearchText(''); setCategory(null); setOpenOnly(false); setLocalOnly(false); setMerchantType('all');
+    setSearchText(''); setCategory(null); setOpenOnly(false); setLocalOnly(false);
+    setMerchantType('all'); setMaxEta(null); setMaxFee(null);
   };
 
   const openRestaurant = (id: string) => {
@@ -216,6 +222,14 @@ export default function HomeScreen() {
           {(['all', 'restaurant', 'grocery', 'retail'] as const).map((type) =>
             <Chip key={type} label={{ all: 'All types', restaurant: 'Restaurants', grocery: 'Groceries', retail: 'Shops' }[type]}
               active={merchantType === type} onPress={() => setMerchantType(type)} />)}
+          <Chip label="30 min or less" icon="flash-outline" active={maxEta === 30}
+            onPress={() => setMaxEta((value) => value === 30 ? null : 30)} />
+          <Chip label="45 min or less" icon="time-outline" active={maxEta === 45}
+            onPress={() => setMaxEta((value) => value === 45 ? null : 45)} />
+          <Chip label="Free delivery" icon="pricetag-outline" active={maxFee === 0}
+            onPress={() => setMaxFee((value) => value === 0 ? null : 0)} />
+          <Chip label="$3 delivery or less" icon="pricetag-outline" active={maxFee === 300}
+            onPress={() => setMaxFee((value) => value === 300 ? null : 300)} />
         </ScrollView>
 
         {/* Categories */}

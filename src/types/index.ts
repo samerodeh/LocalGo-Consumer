@@ -21,7 +21,9 @@ export interface Restaurant {
   reviewCount: number;
   deliveryTime: string;
   deliveryFee: string;
-  /** Only Al Taib has a real menu today; placeholders show "coming soon". */
+  deliveryEtaMinutes?: number | null;
+  deliveryFeeCents?: number | null;
+  /** Published restaurant menus are loaded from the backend in server-cart mode. */
   hasMenu: boolean;
 }
 

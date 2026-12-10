@@ -145,6 +145,8 @@ export function merchantListing(profile: PublishedMerchant): Restaurant {
     reviewCount: 0,
     deliveryTime: profile.delivery_eta_minutes ? `${profile.delivery_eta_minutes} min` : 'ETA at checkout',
     deliveryFee: hasMenu ? `$${(profile.delivery_fee_cents / 100).toFixed(2)} delivery fee` : 'Ordering coming soon',
+    deliveryEtaMinutes: profile.delivery_eta_minutes,
+    deliveryFeeCents: profile.delivery_fee_cents,
     hasMenu,
   };
 }
