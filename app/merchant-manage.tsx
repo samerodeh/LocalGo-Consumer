@@ -117,6 +117,11 @@ export default function MerchantManageScreen() {
             style={{ backgroundColor: colors.orange, borderRadius: radius.md, padding: space.md, alignItems: 'center' }}>
             <Text style={{ color: colors.white, fontWeight: '700' }}>{busy === merchant.id ? 'Saving…' : 'Save profile'}</Text>
           </Pressable>
+          {merchant.merchant_type === 'restaurant' ? <Pressable
+            onPress={() => router.push(`/merchant-menu/${merchant.id}`)} accessibilityRole="button"
+            style={{ borderWidth: 1, borderColor: colors.orange, borderRadius: radius.md, padding: space.md, alignItems: 'center' }}>
+            <Text style={{ color: colors.orange, fontWeight: '700' }}>Manage menu and prices</Text>
+          </Pressable> : null}
           <Text style={{ fontSize: 19, fontWeight: '800', color: colors.navy }}>Paid orders</Text>
           {sales[merchant.id] ? <View style={{ gap: space.xs }}>
             <Text style={{ color: colors.navy, fontWeight: '700' }}>

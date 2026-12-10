@@ -10,7 +10,7 @@ from .service import apply_command
 
 
 async def mutate_cart(repository: CartRepository, session: CustomerSession,
-                      command: CartCommand, key: str) -> Cart:
+                      command: CartCommand, key: str, catalog_provider=None) -> Cart:
     request_hash = hashlib.sha256(json.dumps(command.model_dump(), sort_keys=True,
                                             separators=(",", ":")).encode()).hexdigest()
     receipt = await repository.receipt(session.user_id, key)
@@ -27,7 +27,8 @@ async def mutate_cart(repository: CartRepository, session: CustomerSession,
             if receipt[0] != request_hash:
                 raise CartError("IDEMPOTENCY_CONFLICT", "This request key was already used for another change.")
             return receipt[1]
-    updated = apply_command(current, command)
+    catalog = await catalog_provider() if catalog_provider is not None and command.operation != 'clear' else None
+    updated = apply_command(current, command, catalog)
     # RPC rechecks receipt + revision under a transaction lock. Python's read
     # alone cannot protect against simultaneous requests on different workers.
     return await repository.commit(session.user_id, current.revision, key, request_hash, updated)

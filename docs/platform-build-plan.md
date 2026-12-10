@@ -18,7 +18,7 @@ connected-service checks pass. Local code alone is not a release.
 | Promotions, referrals and rewards | Admin-only draft values built; no customer offers or accounting yet | Published rules, eligibility, idempotent ledger and redemption tests |
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |
 | Scheduled delivery | Not implemented | Availability windows, cutoffs, reservations, dispatch timing, DST tests |
-| Merchant dashboard | Owner-scoped profile/hours, paid order inbox and refund-adjusted item sales summary built; no owners attached yet; menus, prices, order management and settlement absent | Attach a merchant owner; build and test owner-scoped menus, prices, order management and actual settlement |
+| Merchant dashboard | Owner-scoped profile/hours, paid order inbox and refund-adjusted item sales summary built. Menu name, category, description, price, photo URL and availability edits now share checkout's authoritative catalog; no owners attached yet | Attach a merchant owner; connected owner edit and customer repricing test, order management and actual settlement |
 | Driver operations | Delivery and chat exist; fabricated distance removed; driver support requests and staff triage built; earnings incomplete | Verified payout ledger, connected driver support case and route/device checks |
 | Grocery and other retail | Food-only product model | Merchant type, category-appropriate catalog and fulfillment rules |
 | LocalGO Plus | Admin-only draft price and delivery benefit built; no live subscription | Eligibility, billing, cancellation and audit trail |
@@ -32,6 +32,11 @@ new backend directory route; deploy the backend and attach verified merchant
 owners before releasing the new app. The local backend public endpoint was checked
 against the connected development database, but owner and admin routes still need
 real staff and merchant sessions for connected acceptance.
+The managed menu table migration is applied in development. The local backend
+returns the current 73 published Al Taib products; no merchant product override
+was written because no owner is linked yet. A merchant edit needs an authenticated
+owner acceptance test before release. The Home and restaurant screens fetch the
+live menu in server-cart mode, and checkout rejects removed items or stale prices.
 Order publication now uses the backend service role after Stripe verification;
 the development database has no client INSERT policy or grant. This backend
 change must deploy before the next paid order, because the older backend still

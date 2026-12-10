@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .. import config
 from ..auth import CustomerSession, require_customer
 from ..postgrest import REST_URL, client, headers
+from ..menu_catalog import effective_catalog
 from .commercial import require_admin
 
 router = APIRouter(prefix="/v1/merchants", tags=["merchants"])
@@ -96,6 +97,70 @@ class AdminEdit(BaseModel):
         if self.publication_status == "published" and self.owner_id is None:
             raise ValueError("Assign a merchant owner before publishing")
         return self
+
+
+class MenuEdit(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str = Field(min_length=1, max_length=120)
+    category: str = Field(min_length=1, max_length=80)
+    description: str = Field(default='', max_length=1000)
+    price_cents: int = Field(ge=1, le=100000, strict=True)
+    available: bool = True
+    image_url: str | None = Field(default=None, max_length=1000, pattern=r'^https://')
+
+    @field_validator('name', 'category')
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError('Name and category cannot be blank')
+        return value.strip()
+
+
+def _managed_menu_ready() -> None:
+    _ready()
+    if not config.SERVER_CART_ENABLED:
+        raise HTTPException(503, 'Merchant menu edits require server checkout.')
+
+
+@router.get('/mine/{merchant_id}/products')
+async def owner_products(merchant_id: str, customer: Customer):
+    await _require_owned(merchant_id, customer)
+    products = await effective_catalog()
+    return {'products': [row for row in products.values() if row['merchant_id'] == merchant_id]}
+
+
+@router.post('/mine/{merchant_id}/products', status_code=201)
+async def owner_create_product(merchant_id: str, body: MenuEdit, customer: Customer):
+    _managed_menu_ready()
+    await _require_owned(merchant_id, customer)
+    product_id = f'lg-{uuid4()}'
+    row = {'id': product_id, 'merchant_id': merchant_id, **body.model_dump(),
+           'name': body.name.strip(), 'category': body.category.strip(),
+           'description': body.description.strip(), 'updated_by': str(customer.user_id)}
+    response = await client.post(f'{REST_URL}/localgo_menu_products',
+        headers=headers(service=True, prefer='return=representation'), json=row)
+    if response.status_code != 201 or not response.json():
+        raise HTTPException(503, 'Could not add menu product')
+    return response.json()[0]
+
+
+@router.put('/mine/{merchant_id}/products/{product_id}')
+async def owner_update_product(merchant_id: str, product_id: str, body: MenuEdit, customer: Customer):
+    _managed_menu_ready()
+    await _require_owned(merchant_id, customer)
+    products = await effective_catalog()
+    old = products.get(product_id)
+    if old is None or old['merchant_id'] != merchant_id:
+        raise HTTPException(404, 'Menu product not found')
+    row = {'id': product_id, 'merchant_id': merchant_id, **body.model_dump(),
+           'name': body.name.strip(), 'category': body.category.strip(),
+           'description': body.description.strip(), 'updated_by': str(customer.user_id),
+           'updated_at': datetime.now(timezone.utc).isoformat()}
+    response = await client.post(f'{REST_URL}/localgo_menu_products',
+        headers=headers(service=True, prefer='resolution=merge-duplicates,return=representation'), json=row)
+    if response.status_code not in (200, 201) or not response.json():
+        raise HTTPException(503, 'Could not save menu product')
+    return response.json()[0]
 
 
 @router.get("")

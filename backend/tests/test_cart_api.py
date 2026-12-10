@@ -12,6 +12,10 @@ from test_cart_manager import MemoryRepository
 
 @pytest.fixture
 def cart_client(client, monkeypatch):
+    from app.routers import cart
+    from app.menu_catalog import base_catalog
+    async def catalog(): return base_catalog()
+    monkeypatch.setattr(cart, 'effective_catalog', catalog)
     monkeypatch.setattr(config, "SERVER_CART_ENABLED", True)
     repository = MemoryRepository()
     owner = uuid4()

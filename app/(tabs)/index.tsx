@@ -20,6 +20,8 @@ import { DishCard } from '../../src/components/home/DishCard';
 import { RestaurantCard } from '../../src/components/home/RestaurantCard';
 import { FeaturedBanner } from '../../src/components/home/FeaturedBanner';
 import { merchantListing, publishedMerchants } from '../../src/lib/merchants';
+import { refreshLiveMenu } from '../../src/lib/catalog';
+import { serverCartEnabled } from '../../src/lib/serverCart';
 import type { Restaurant } from '../../src/types';
 import { reviewSummaries, type ReviewSummary } from '../../src/lib/reviews';
 import {
@@ -53,6 +55,7 @@ export default function HomeScreen() {
   const [directory, setDirectory] = useState<Restaurant[]>([]);
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
+  const [menuRevision, setMenuRevision] = useState(0);
   const user = useAuthStore((s) => s.currentUser);
   const defaultAddress = useAddressStore((s) => s.defaultAddress);
   const { orders: activeOrders, dismiss } = useOrderTracking();
@@ -61,7 +64,9 @@ export default function HomeScreen() {
     setDirectoryLoading(true);
     try {
       const profiles = await publishedMerchants();
+      if (serverCartEnabled) await refreshLiveMenu();
       setDirectory(profiles.map(merchantListing));
+      setMenuRevision((value) => value + 1);
       setDirectoryError(null);
     } catch (cause) {
       setDirectory([]);
@@ -83,7 +88,7 @@ export default function HomeScreen() {
     ...restaurant,
     rating: ratings[restaurant.id]?.average_rating ?? null,
     reviewCount: ratings[restaurant.id]?.review_count ?? 0,
-  })), [directory, ratings]);
+  })), [directory, ratings, menuRevision]);
 
   const tiles = useMemo(() => categoryTiles(listedRestaurants), [listedRestaurants]);
   // Spotlight the quickest kitchen that's taking orders.

@@ -74,13 +74,16 @@ def _load_prices() -> dict[str, int]:
 PRICES: dict[str, int] = _load_prices()
 
 
-def merchant_for_items(item_ids: list[str]) -> str:
+def merchant_for_items(item_ids: list[str], catalog: dict[str, dict] | None = None) -> str:
     """Return the catalog owner of a single-merchant cart, or fail closed."""
-    try:
-        entries = json.loads(_MENU_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        raise PricingError("The merchant catalog is unavailable.") from None
-    owners = {str(entry.get("id")): entry.get("merchant_id") for entry in entries}
+    if catalog is None:
+        try:
+            entries = json.loads(_MENU_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raise PricingError("The merchant catalog is unavailable.") from None
+        catalog = {str(entry.get('id')): entry for entry in entries}
+    owners = {key: row.get('merchant_id') for key, row in catalog.items()
+              if row.get('available', True)}
     selected = {owners.get(item_id) for item_id in item_ids}
     if len(selected) != 1 or None in selected or not selected:
         raise PricingError("An order must contain items from one known merchant.")
@@ -147,7 +150,8 @@ def name_for(item_id: str) -> str:
     return _NAMES.get(item_id, item_id)
 
 
-def quote(items: list[tuple[str, int]], tip_cents: int) -> Quote:
+def quote(items: list[tuple[str, int]], tip_cents: int,
+          catalog: dict[str, dict] | None = None) -> Quote:
     """Price a cart from item ids and quantities alone.
 
     `items` is [(item_id, quantity)]. Raises PricingError on anything that
@@ -175,14 +179,16 @@ def quote(items: list[tuple[str, int]], tip_cents: int) -> Quote:
         if quantity < 1 or quantity > MAX_QUANTITY:
             raise PricingError(f"Invalid quantity for {item_id}.")
 
-        unit = PRICES.get(item_id)
+        product = catalog.get(item_id) if catalog is not None else None
+        unit = (product.get('price_cents') if product and product.get('available', True)
+                else None) if catalog is not None else PRICES.get(item_id)
         if unit is None:
             raise PricingError(f"{item_id} is no longer on the menu.")
 
         lines.append(
             QuoteLine(
                 item_id=item_id,
-                name=name_for(item_id),
+                name=str(product['name']) if product is not None else name_for(item_id),
                 quantity=quantity,
                 unit_price_cents=unit,
                 line_total_cents=unit * quantity,

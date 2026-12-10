@@ -13,6 +13,9 @@ from app.routers import payments, orders
 
 @pytest.fixture
 def live_cart(monkeypatch, stripe_on, supabase_on):
+    from app.menu_catalog import base_catalog
+    async def catalog(): return base_catalog()
+    monkeypatch.setattr(payments, 'effective_catalog', catalog)
     owner, order_id = uuid4(), uuid4()
     cart = apply_command(Cart(), CartCommand(operation='add', cart_revision=0,
                                            product_id='cheese-pizza-slice', quantity=2))

@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Path
 
 from .. import config
+from ..menu_catalog import effective_catalog
 from ..auth import CustomerSession, require_customer
 from ..cart.manager import mutate_cart
 from ..cart.checkout import CheckoutRepository
@@ -37,7 +38,7 @@ def cart_problem(error: CartError) -> HTTPException:
 async def change(repository: CartRepository, customer: CustomerSession,
                  command: CartCommand, key: str) -> Cart:
     try:
-        return await mutate_cart(repository, customer, command, key)
+        return await mutate_cart(repository, customer, command, key, effective_catalog)
     except CartError as exc:
         raise cart_problem(exc) from None
 

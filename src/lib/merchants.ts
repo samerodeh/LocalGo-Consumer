@@ -55,6 +55,32 @@ export async function myMerchantOrders(id: string): Promise<MerchantOrder[]> {
   return (await managedRequest(`/mine/${encodeURIComponent(id)}/orders`)).orders;
 }
 
+export interface ManagedProduct {
+  id: string;
+  merchant_id: string;
+  name: string;
+  category: string;
+  description: string;
+  price_cents: number;
+  available: boolean;
+  image_url: string | null;
+}
+
+export type ProductEdit = Pick<ManagedProduct, 'name' | 'category' | 'description' |
+  'price_cents' | 'available' | 'image_url'>;
+
+export async function myMerchantProducts(id: string): Promise<ManagedProduct[]> {
+  return (await managedRequest(`/mine/${encodeURIComponent(id)}/products`)).products;
+}
+
+export async function saveMerchantProduct(merchantId: string, edit: ProductEdit,
+  productId?: string): Promise<ManagedProduct> {
+  const base = `/mine/${encodeURIComponent(merchantId)}/products`;
+  return managedRequest(productId ? `${base}/${encodeURIComponent(productId)}` : base, {
+    method: productId ? 'PUT' : 'POST', body: JSON.stringify(edit),
+  });
+}
+
 export interface MerchantSales {
   paid_order_count: number;
   gross_items_cents: number;
@@ -102,7 +128,7 @@ export async function publishedMerchants(): Promise<PublishedMerchant[]> {
 /** Static assets and menus are presentation data; publication comes only from the server. */
 export function merchantListing(profile: PublishedMerchant): Restaurant {
   const template = restaurantById(profile.id);
-  const hasMenu = Boolean(template?.hasMenu && profile.merchant_type === 'restaurant');
+  const hasMenu = profile.merchant_type === 'restaurant';
   return {
     id: profile.id,
     name: profile.name,

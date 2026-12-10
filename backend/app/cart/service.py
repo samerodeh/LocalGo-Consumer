@@ -15,7 +15,8 @@ def merchant_catalog() -> dict[str, str]:
             for entry in json.loads(path.read_text(encoding="utf-8"))}
 
 
-def apply_command(current: Cart, command: CartCommand) -> Cart:
+def apply_command(current: Cart, command: CartCommand,
+                  catalog: dict[str, dict] | None = None) -> Cart:
     if command.cart_revision != current.revision:
         raise CartError("CART_REVISION_CONFLICT", "The cart changed. Refresh it before retrying.")
     items = {line.product_id: line.quantity for line in current.lines}
@@ -33,13 +34,15 @@ def apply_command(current: Cart, command: CartCommand) -> Cart:
             items[product_id] = command.quantity
     if not items:
         return Cart(revision=current.revision + 1)
-    merchants = {merchant_catalog().get(item_id) for item_id in items}
-    if None in merchants or any(item_id not in pricing.PRICES for item_id in items):
+    owners = ({key: row['merchant_id'] for key, row in catalog.items()
+               if row.get('available', True)} if catalog is not None else merchant_catalog())
+    merchants = {owners.get(item_id) for item_id in items}
+    if None in merchants or (catalog is None and any(item_id not in pricing.PRICES for item_id in items)):
         raise CartError("ITEM_UNAVAILABLE", "A product is no longer on the menu.", 422)
     if len(merchants) != 1:
         raise CartError("CART_MERCHANT_MISMATCH", "Clear your cart before adding food from another restaurant.")
     try:
-        quote = pricing.quote(list(items.items()), tip_cents=0)
+        quote = pricing.quote(list(items.items()), tip_cents=0, catalog=catalog)
     except pricing.PricingError:
         raise CartError("CART_LIMIT_EXCEEDED", "The cart exceeds the supported quantity or total limits.", 422) from None
     return Cart(

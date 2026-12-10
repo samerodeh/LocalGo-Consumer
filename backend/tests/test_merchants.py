@@ -94,6 +94,46 @@ def test_unowned_profile_cannot_be_updated(monkeypatch):
     assert error.value.status_code == 404
 
 
+def test_unowned_menu_cannot_be_read_or_changed(monkeypatch):
+    db = setup(monkeypatch, [])
+    monkeypatch.setattr(config, 'SERVER_CART_ENABLED', True)
+    body = merchants.MenuEdit(name='Soup', category='Lunch', price_cents=800)
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.owner_products('al-taib', customer(OTHER)))
+    assert error.value.status_code == 404
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.owner_create_product('al-taib', body, customer(OTHER)))
+    assert error.value.status_code == 404
+    assert db.rpc_calls == []
+
+
+def test_menu_edit_requires_server_checkout(monkeypatch):
+    setup(monkeypatch, [{'id': 'al-taib'}])
+    body = merchants.MenuEdit(name='Soup', category='Lunch', price_cents=800)
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.owner_create_product('al-taib', body, customer()))
+    assert error.value.status_code == 503
+
+
+def test_owned_menu_product_insert_scopes_merchant(monkeypatch):
+    db = setup(monkeypatch, [{'id': 'al-taib'}])
+    monkeypatch.setattr(config, 'SERVER_CART_ENABLED', True)
+    writes = []
+    async def post(_url, **kwargs):
+        writes.append(kwargs['json'])
+        response = Response([kwargs['json']])
+        response.status_code = 201
+        return response
+    db.post = post
+    body = merchants.MenuEdit(name=' Soup ', category=' Lunch ', price_cents=800)
+    saved = asyncio.run(merchants.owner_create_product('al-taib', body, customer()))
+    assert db.reads[0]['owner_id'] == f'eq.{OWNER}'
+    assert saved['merchant_id'] == 'al-taib'
+    assert saved['id'].startswith('lg-')
+    assert writes[0]['price_cents'] == 800
+    assert writes[0]['updated_by'] == OWNER
+
+
 def test_only_admin_can_assign_owner_or_publish():
     from app.routers.commercial import require_admin
     with pytest.raises(HTTPException) as error:

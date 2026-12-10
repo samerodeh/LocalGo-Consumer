@@ -29,6 +29,8 @@ import { merchantListing, publishedMerchants, type PublishedMerchant } from '../
 import { API_URL } from '../../src/lib/api';
 import { merchantReviews, type PublicReview } from '../../src/lib/reviews';
 import { menuCategoriesForRestaurant, menuItemsForRestaurant } from '../../src/data/menu';
+import { refreshLiveMenu } from '../../src/lib/catalog';
+import { serverCartEnabled } from '../../src/lib/serverCart';
 import type { MenuItem } from '../../src/types';
 import { useCartStore } from '../../src/store/cartStore';
 import { photoFit } from '../../src/components/ui/photoFit';
@@ -44,6 +46,19 @@ export default function RestaurantMenuScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [profile, setProfile] = useState<PublishedMerchant | null | undefined>(undefined);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
+  const [menuRevision, setMenuRevision] = useState(0);
+  const [menuError, setMenuError] = useState<string | null>(null);
+  const [menuLoading, setMenuLoading] = useState(serverCartEnabled);
+  useEffect(() => {
+    if (!serverCartEnabled) return;
+    let active = true;
+    setMenuLoading(true);
+    void refreshLiveMenu().then(() => {
+      if (active) { setMenuRevision((value) => value + 1); setMenuError(null); }
+    }).catch(() => { if (active) setMenuError('Could not load the current menu. Try again shortly.'); })
+      .finally(() => { if (active) setMenuLoading(false); });
+    return () => { active = false; };
+  }, [id]);
   useEffect(() => {
     let active = true;
     setProfile(undefined);
@@ -83,7 +98,7 @@ export default function RestaurantMenuScreen() {
 
   const restaurantMenuItems = useMemo(
     () => (restaurant ? menuItemsForRestaurant(restaurant.id) : []),
-    [restaurant],
+    [restaurant, menuRevision],
   );
   const categories = restaurant?.hasMenu ? menuCategoriesForRestaurant(restaurant.id) : [];
   const itemsByCategory = useMemo(() => {
@@ -285,6 +300,9 @@ export default function RestaurantMenuScreen() {
             Ordering is unavailable while this restaurant is closed.
           </Text> : null}
 
+          {menuLoading ? <ActivityIndicator color={colors.orange} /> : null}
+          {menuError ? <Text style={{ color: colors.danger }}>{menuError}</Text> : null}
+          {!menuLoading && !menuError && categories.length === 0 ? <Text style={{ color: colors.textLight }}>No items are available right now.</Text> : null}
           {restaurant.hasMenu && featured.length > 0 ? (
             <View style={{ marginTop: space.xxl }}>
               <DisplayText size={24} weight="bold" style={{ marginBottom: space.md }}>

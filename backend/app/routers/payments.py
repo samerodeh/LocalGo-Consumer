@@ -29,6 +29,7 @@ from ..cart.checkout import CheckoutRepository
 from ..cart.models import CartError
 
 from .. import config, pricing
+from ..menu_catalog import effective_catalog
 from ..postgrest import REST_URL, client, headers
 from ..rate_limit import rate_limited
 from .merchants import require_orderable
@@ -147,7 +148,7 @@ async def _server_cart_intent(body: IntentBody, authorization: str | None):
         record = await repository.lock(customer.user_id, uuid.UUID(body.order_id), body.cart_revision, body.tip_cents)
         if record.status != "pending":
             raise HTTPException(409, "This checkout is closed or being refunded.")
-        record = await repository.prepare(record)
+        record = await repository.prepare(record, await effective_catalog() if record.quote is None else None)
         quote = record.priced()
         await require_orderable(record.cart.merchant_id)
         metadata = {**quote.as_metadata(), "order_id": str(record.order_id),

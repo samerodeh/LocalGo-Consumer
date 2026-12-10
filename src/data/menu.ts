@@ -1,4 +1,23 @@
 import type { MenuItem } from '../types';
+import { serverCartEnabled } from '../lib/serverCart';
+
+let liveMenu: Map<string, MenuItem[]> | null = null;
+
+export function setLiveMenu(products: { product_id: string; merchant_id: string; name: string;
+  category: string; description: string; price_cents: number; image_url: string | null }[]): void {
+  const next = new Map<string, MenuItem[]>();
+  for (const product of products) {
+    if (!Number.isSafeInteger(product.price_cents) || product.price_cents < 1) continue;
+    const old = menuItemById(product.product_id);
+    const item: MenuItem = { id: product.product_id, name: product.name, category: product.category,
+      price: product.price_cents / 100, itemDescription: product.description || null,
+      icon: old?.icon ?? 'restaurant', imageURL: product.image_url ?? old?.imageURL ?? null };
+    next.set(product.merchant_id, [...(next.get(product.merchant_id) ?? []), item]);
+  }
+  liveMenu = next;
+}
+
+export function clearLiveMenu(): void { liveMenu = null; }
 
 const S3 = 'https://betterresto.s3.us-west-1.wasabisys.com/production';
 
@@ -193,10 +212,12 @@ export const chateauKababMenuCategories: string[] = chateauKababMenuItems.reduce
 
 /** Per-restaurant menu lookup so the restaurant screen can render either catalog. */
 export function menuItemsForRestaurant(restaurantId: string): MenuItem[] {
+  if (serverCartEnabled) return liveMenu?.get(restaurantId) ?? [];
   return restaurantId === 'chateau-kabab' ? chateauKababMenuItems : menuItems;
 }
 
 export function menuCategoriesForRestaurant(restaurantId: string): string[] {
+  if (serverCartEnabled) return [...new Set(menuItemsForRestaurant(restaurantId).map((item) => item.category))];
   return restaurantId === 'chateau-kabab' ? chateauKababMenuCategories : menuCategories;
 }
 

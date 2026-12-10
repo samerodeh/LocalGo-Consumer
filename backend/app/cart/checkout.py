@@ -84,11 +84,12 @@ class CheckoutRepository:
             'p_payment_id': record.payment_intent_id, 'p_refund_id': refund_id,
             'p_succeeded': succeeded})
 
-    async def prepare(self, record: Checkout) -> Checkout:
+    async def prepare(self, record: Checkout, catalog: dict[str, dict] | None = None) -> Checkout:
         if record.quote is not None:
             return record
         try:
-            quote = pricing.quote([(line.product_id, line.quantity) for line in record.cart.lines], record.tip_cents)
+            quote = pricing.quote([(line.product_id, line.quantity) for line in record.cart.lines], record.tip_cents,
+                                  catalog=catalog)
         except pricing.PricingError:
             await self.update(record, 'release')
             raise CartError('CART_PRICE_CHANGED', 'Menu prices changed. Edit/refresh your cart and start a new checkout.', 409) from None
