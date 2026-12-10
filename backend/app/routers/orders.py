@@ -33,6 +33,7 @@ from ..auth import require_customer
 from ..cart.checkout import CheckoutRepository
 from ..cart.models import CartError
 from ..cart.payment_binding import verify_intent
+from .merchants import published_restaurant_identity
 
 router = APIRouter()
 
@@ -221,9 +222,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         verify_intent(intent, checkout, paid=True)
         quote = checkout.priced()
         priced_quote = quote
-        merchant = MERCHANTS.get(checkout.cart.merchant_id)
-        if merchant is None:
-            raise HTTPException(409, "Checkout restaurant is unavailable.")
+        merchant = await published_restaurant_identity(checkout.cart.merchant_id)
         body = body.model_copy(update={"customer_id": str(customer.user_id),
             "restaurant_name": merchant[0], "restaurant_address": merchant[1],
             "items": [OrderItem(name=line.name, quantity=line.quantity) for line in quote.lines]})

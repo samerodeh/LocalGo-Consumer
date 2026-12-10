@@ -60,6 +60,20 @@ async def require_orderable(merchant_id: str) -> None:
         raise HTTPException(409, "This merchant is closed right now. Please return during its opening hours.")
 
 
+async def published_restaurant_identity(merchant_id: str) -> tuple[str, str]:
+    """Server-owned pickup identity for a paid dispatch row."""
+    _ready()
+    response = await client.get(f'{REST_URL}/localgo_merchants', headers=headers(service=True),
+        params={'id': f'eq.{merchant_id}', 'publication_status': 'eq.published',
+                'merchant_type': 'eq.restaurant', 'select': 'name,address', 'limit': '1'})
+    if response.status_code != 200:
+        raise HTTPException(503, 'Could not load the restaurant pickup location')
+    rows = response.json()
+    if not rows:
+        raise HTTPException(409, 'Checkout restaurant is unavailable.')
+    return rows[0]['name'], rows[0]['address']
+
+
 class HourWindow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     open: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")

@@ -134,6 +134,20 @@ def test_owned_menu_product_insert_scopes_merchant(monkeypatch):
     assert writes[0]['updated_by'] == OWNER
 
 
+def test_paid_dispatch_uses_published_merchant_pickup_identity(monkeypatch):
+    class IdentityDatabase(Database):
+        async def get(self, _url, **kwargs):
+            self.reads.append(kwargs['params'])
+            return Response([{'name': 'New Kitchen', 'address': '100 Main, Montreal, QC'}])
+    monkeypatch.setattr(config, 'SUPABASE_SERVICE_ROLE_KEY', 'service_stub')
+    db = IdentityDatabase()
+    monkeypatch.setattr(merchants, 'client', db)
+    assert asyncio.run(merchants.published_restaurant_identity('new-kitchen')) == (
+        'New Kitchen', '100 Main, Montreal, QC')
+    assert db.reads[0]['publication_status'] == 'eq.published'
+    assert db.reads[0]['merchant_type'] == 'eq.restaurant'
+
+
 def test_only_admin_can_assign_owner_or_publish():
     from app.routers.commercial import require_admin
     with pytest.raises(HTTPException) as error:
