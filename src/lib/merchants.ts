@@ -95,6 +95,20 @@ export async function myMerchantSales(id: string): Promise<MerchantSales> {
   return managedRequest(`/mine/${encodeURIComponent(id)}/sales`);
 }
 
+export interface MerchantPerformance {
+  paid_orders_7d: number;
+  paid_orders_30d: number;
+  delivered_orders_30d: number;
+  refunded_orders_30d: number;
+  net_item_cents_30d: number;
+  missing_receipts_30d: number;
+  top_items: { item_id: string; name: string; quantity: number }[];
+}
+
+export async function myMerchantPerformance(id: string): Promise<MerchantPerformance> {
+  return managedRequest(`/mine/${encodeURIComponent(id)}/performance`);
+}
+
 export async function adminMerchants(): Promise<ManagedMerchant[]> {
   return (await managedRequest('/admin')).merchants;
 }

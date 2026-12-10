@@ -270,6 +270,17 @@ async def owner_sales(merchant_id: str, customer: Customer):
     return response.json()[0]
 
 
+@router.get('/mine/{merchant_id}/performance')
+async def owner_performance(merchant_id: str, customer: Customer):
+    """Recent paid order activity and verified receipt item popularity."""
+    await _require_owned(merchant_id, customer)
+    response = await client.post(f'{REST_URL}/rpc/localgo_merchant_performance',
+        headers=headers(service=True), json={'p_merchant_id': merchant_id})
+    if response.status_code != 200 or not isinstance(response.json(), dict):
+        raise HTTPException(503, 'Could not load merchant performance')
+    return response.json()
+
+
 @router.put("/mine/{merchant_id}")
 async def owner_update(merchant_id: str, body: OwnerEdit, customer: Customer):
     _ready()

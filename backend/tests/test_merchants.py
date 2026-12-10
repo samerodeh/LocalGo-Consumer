@@ -194,6 +194,23 @@ def test_owner_sales_checks_owner_before_service_rpc(monkeypatch):
     assert db.rpc_calls == []
 
 
+def test_owner_performance_checks_ownership_before_service_rpc(monkeypatch):
+    db = setup(monkeypatch, [{'id': 'al-taib'}])
+    async def post(url, **kwargs):
+        db.rpc_calls.append((url, kwargs))
+        return Response({'paid_orders_7d': 2, 'top_items': []})
+    db.post = post
+    result = asyncio.run(merchants.owner_performance('al-taib', customer()))
+    assert result['paid_orders_7d'] == 2
+    assert db.reads[0]['owner_id'] == f'eq.{OWNER}'
+    assert db.rpc_calls[0][1]['json'] == {'p_merchant_id': 'al-taib'}
+    db = setup(monkeypatch, [])
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(merchants.owner_performance('al-taib', customer(OTHER)))
+    assert error.value.status_code == 404
+    assert db.rpc_calls == []
+
+
 def test_invalid_hours_and_ownership_claim_are_rejected():
     with pytest.raises(ValidationError):
         merchants.HourWindow(open="20:00", close="09:00")
