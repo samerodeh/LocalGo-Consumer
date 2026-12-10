@@ -582,3 +582,54 @@ async def order_history(
         deliveries.append(mapped)
 
     return {"orders": deliveries}
+
+
+@router.get('/v1/driver/tips')
+async def driver_recorded_tips(authorization: str | None = Header(default=None)):
+    """Recorded paid tips on this driver's delivered, non-refunded orders.
+
+    driver_orders is read with the caller's JWT so its self-only RLS establishes
+    ownership. This is a tip record, not a payout or total earnings statement.
+    """
+    _require_supabase()
+    bearer, _ = _require_driver(authorization)
+    if not config.SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(503, 'Tip records are unavailable.')
+    rows = []
+    for offset in range(0, 50000, 500):
+        response = await client.get(f'{REST_URL}/driver_orders', headers=headers(bearer),
+            params={'select': 'order_id,updated_at,orders(id,order_number,tip_cents,payment_intent_id,delivery_status)',
+                    'status': 'eq.delivered', 'order': 'updated_at.desc',
+                    'limit': '500', 'offset': str(offset)})
+        if response.status_code != 200:
+            raise HTTPException(503, 'Could not load delivered tip records.')
+        batch = response.json()
+        rows.extend(batch)
+        if len(batch) < 500:
+            break
+    else:
+        raise HTTPException(503, 'Tip history is too large to summarize.')
+    ids = [row['order_id'] for row in rows if row.get('orders')]
+    withheld = set()
+    for start in range(0, len(ids), 100):
+        refunds = await client.get(f'{REST_URL}/localgo_support_refunds',
+            headers=headers(service=True),
+            params={'order_id': f"in.({','.join(ids[start:start + 100])})",
+                    'status': 'in.(pending,succeeded)', 'select': 'order_id'})
+        if refunds.status_code != 200:
+            raise HTTPException(503, 'Could not verify tip refund status.')
+        withheld.update(row['order_id'] for row in refunds.json())
+    entries = []
+    unverified = 0
+    for row in rows:
+        order = row.get('orders')
+        if not order or order.get('payment_intent_id') is None or order.get('tip_cents') is None:
+            unverified += 1
+            continue
+        if order.get('delivery_status') != 'delivered' or row['order_id'] in withheld:
+            continue
+        entries.append({'order_id': row['order_id'], 'order_number': order['order_number'],
+                        'delivered_at': row['updated_at'], 'tip_cents': int(order['tip_cents'])})
+    return {'currency': 'CAD', 'total_tip_cents': sum(row['tip_cents'] for row in entries),
+            'delivered_orders': len(entries), 'unverified_orders': unverified,
+            'withheld_refunds': len(withheld), 'tips': entries}

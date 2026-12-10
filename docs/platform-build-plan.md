@@ -19,7 +19,7 @@ connected-service checks pass. Local code alone is not a release.
 | Group ordering | Not implemented | Invite/permissions, concurrent cart edits, one payer, clear total and cancellation rules |
 | Scheduled delivery | Not implemented | Availability windows, cutoffs, reservations, dispatch timing, DST tests |
 | Merchant dashboard | Owner-scoped profile/hours, paid order inbox and refund-adjusted item sales summary built. Menu name, category, description, price, photo URL and availability edits now share checkout's authoritative catalog; no owners attached yet | Attach a merchant owner; connected owner edit and customer repricing test, order management and actual settlement |
-| Driver operations | Delivery and chat exist; fabricated distance removed; driver support requests and staff triage built; earnings incomplete | Verified payout ledger, connected driver support case and route/device checks |
+| Driver operations | Delivery and chat exist; fabricated distance removed; driver support requests and staff triage built. Driver app now shows recorded tips from delivered paid orders, excluding known refunds and unverified older orders; base pay and payouts remain absent | Choose driver base-pay rule, build verified payout ledger, connected driver tip and support case checks, route/device tests |
 | Grocery and other retail | Food-only product model | Merchant type, category-appropriate catalog and fulfillment rules |
 | LocalGO Plus | Admin-only draft price and delivery benefit built; no live subscription | Eligibility, billing, cancellation and audit trail |
 
