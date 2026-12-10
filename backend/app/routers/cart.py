@@ -83,3 +83,8 @@ async def remove_cart_line(product_id: ProductId, body: RevisionInput,
 @router.post("/clear", response_model=Cart)
 async def clear_cart(body: RevisionInput, customer: Customer, repository: Repository, key: RequestKey):
     return await change(repository, customer, CartCommand(operation="clear", **body.model_dump()), key)
+
+
+@router.post('/reprice', response_model=Cart)
+async def reprice_cart(body: RevisionInput, customer: Customer, repository: Repository, key: RequestKey):
+    return await change(repository, customer, CartCommand(operation='reprice', **body.model_dump()), key)

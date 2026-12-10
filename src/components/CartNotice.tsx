@@ -13,6 +13,7 @@ export function CartNotice() {
   const pending = useCartStore(s => s.pending);
   const retry = useCartStore(s => s.retryPending);
   const refresh = useCartStore(s => s.refresh);
+  const refreshPrices = useCartStore(s => s.refreshPrices);
   const owner = useCartStore(s => s.ownerEmail);
   if (!error && !busy && !pending && !serverCartEnabled) return null;
 
@@ -41,6 +42,11 @@ export function CartNotice() {
               {pending ? 'Retry pending request' : 'Refresh cart'}
             </Text>
           </Pressable>
+          {serverCartEnabled && owner && !pending ? <Pressable
+            hitSlop={6} accessibilityRole="button"
+            onPress={() => { void refreshPrices().catch(() => {}); }}>
+            <Text style={[styles.action, { color: colors.orange }]}>Update menu prices</Text>
+          </Pressable> : null}
           {serverCartEnabled && owner ? (
             <Pressable
               hitSlop={6}

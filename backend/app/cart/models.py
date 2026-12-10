@@ -39,16 +39,16 @@ class SetQuantityInput(RevisionInput):
 
 
 class CartCommand(StrictModel):
-    operation: Literal["add", "set", "remove", "clear"]
+    operation: Literal["add", "set", "remove", "clear", "reprice"]
     cart_revision: int = Field(ge=0, strict=True)
     product_id: str | None = Field(default=None, min_length=1, max_length=200)
     quantity: int | None = Field(default=None, ge=1, le=99, strict=True)
 
     @model_validator(mode="after")
     def valid_operation(self):
-        if self.operation == "clear":
+        if self.operation in ("clear", "reprice"):
             if self.product_id is not None or self.quantity is not None:
-                raise ValueError("Clear has no product or quantity.")
+                raise ValueError("Clear and reprice have no product or quantity.")
         elif self.product_id is None:
             raise ValueError("A product ID is required.")
         elif self.operation in ("add", "set") and self.quantity is None:

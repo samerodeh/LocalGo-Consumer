@@ -64,6 +64,27 @@ def test_stale_and_mixed_merchant_requests_are_explicit(cart_client):
     assert mixed.json()["detail"]["code"] == "CART_MERCHANT_MISMATCH"
 
 
+def test_reprice_updates_stale_cart_from_current_menu(cart_client, monkeypatch):
+    from app.routers import cart
+    from app.menu_catalog import base_catalog
+    client, _, _ = cart_client
+    added = client.post('/v1/cart/lines', json={'product_id': 'cheese-pizza-slice',
+        'quantity': 1, 'cart_revision': 0}, headers={'Idempotency-Key': 'add-one'})
+    assert added.status_code == 200
+    assert added.json()['subtotal_cents'] == 550
+    rows = base_catalog()
+    rows['cheese-pizza-slice'] = {**rows['cheese-pizza-slice'], 'price_cents': 700}
+    async def current_menu(): return rows
+    monkeypatch.setattr(cart, 'effective_catalog', current_menu)
+    updated = client.post('/v1/cart/reprice', json={'cart_revision': 1},
+        headers={'Idempotency-Key': 'reprice-one'})
+    assert updated.status_code == 200
+    assert updated.json()['subtotal_cents'] == 700
+    assert updated.json()['revision'] == 2
+    assert client.post('/v1/cart/reprice', json={'cart_revision': 1},
+        headers={'Idempotency-Key': 'reprice-one'}).json() == updated.json()
+
+
 @pytest.mark.parametrize("extra", [{"user_id": "victim"}, {"price_cents": 1}, {"merchant_id": "fake"},
                                    {"quantity": 1.5}, {"quantity": True}, {"selections": ["unknown"]}])
 def test_client_identity_prices_and_unsupported_options_are_rejected(cart_client, extra):

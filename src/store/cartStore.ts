@@ -17,9 +17,10 @@ interface CartState {
   pending: CartRequest | null;
   configure: (email: string | null) => Promise<void>;
   refresh: () => Promise<void>;
+  refreshPrices: () => Promise<void>;
   retryPending: () => Promise<void>;
   acceptServerCart: (cart: ServerCart) => void;
-  mutate: (operation: 'add' | 'set' | 'remove' | 'clear' | 'decrement', productId?: string, quantity?: number) => Promise<void>;
+  mutate: (operation: 'add' | 'set' | 'remove' | 'clear' | 'reprice' | 'decrement', productId?: string, quantity?: number) => Promise<void>;
   add: (item: MenuItem, restaurantID?: string) => void;
   decrement: (item: MenuItem) => void;
   removeLine: (itemID: string) => void;
@@ -111,6 +112,7 @@ export const useCartStore = create<CartState>((set, get) => {
         }
       } catch (error) { report(error, epoch); throw error; }
     },
+    refreshPrices: async () => get().mutate('reprice'),
     retryPending: () => run(async () => {
       const { ownerEmail, pending } = get();
       if (!ownerEmail || !pending) return;
@@ -139,6 +141,7 @@ export const useCartStore = create<CartState>((set, get) => {
         quantity = current - 1;
       }
       const path = operation === 'add' ? '/v1/cart/lines' : operation === 'clear' ? '/v1/cart/clear'
+        : operation === 'reprice' ? '/v1/cart/reprice'
         : `/v1/cart/lines/${encodeURIComponent(productId ?? '')}`;
       const { userId } = await customerToken(state.ownerEmail);
       if (epoch !== generation) return;

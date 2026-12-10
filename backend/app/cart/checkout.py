@@ -92,9 +92,9 @@ class CheckoutRepository:
                                   catalog=catalog)
         except pricing.PricingError:
             await self.update(record, 'release')
-            raise CartError('CART_PRICE_CHANGED', 'Menu prices changed. Edit/refresh your cart and start a new checkout.', 409) from None
+            raise CartError('CART_PRICE_CHANGED', 'Menu changed. Update menu prices in your cart before trying again.', 409) from None
         if any(line.unit_price_cents != current.unit_price_cents
                for line, current in zip(record.cart.lines, quote.lines)):
             await self.update(record, 'release')
-            raise CartError('CART_PRICE_CHANGED', 'Menu prices changed. Edit your cart to reprice it, then confirm again.', 409)
+            raise CartError('CART_PRICE_CHANGED', 'Menu prices changed. Update menu prices in your cart, then confirm again.', 409)
         return await self.update(record, 'prepare', quote=asdict(quote))

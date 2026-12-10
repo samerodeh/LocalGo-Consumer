@@ -37,6 +37,8 @@ returns the current 73 published Al Taib products; no merchant product override
 was written because no owner is linked yet. A merchant edit needs an authenticated
 owner acceptance test before release. The Home and restaurant screens fetch the
 live menu in server-cart mode, and checkout rejects removed items or stale prices.
+The cart now offers an explicit idempotent price refresh after a merchant edit;
+plain cart reloads keep the saved snapshot and never silently change totals.
 The performance function is applied in development and executable only by the
 service role. Seven older paid development orders have a null `merchant_id`, so
 merchant reports intentionally exclude them; assigning them by a user-supplied

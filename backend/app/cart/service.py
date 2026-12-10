@@ -23,6 +23,8 @@ def apply_command(current: Cart, command: CartCommand,
     product_id = command.product_id
     if command.operation == "clear":
         items = {}
+    elif command.operation == "reprice":
+        pass
     elif command.operation == "add":
         items[product_id] = items.get(product_id, 0) + command.quantity
     else:
