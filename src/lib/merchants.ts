@@ -139,7 +139,7 @@ let directory: PublishedMerchant[] | null = null;
 const BUNDLED: PublishedMerchant[] = [{
   id: 'al-taib', name: 'Al Taib', cuisine: 'Boulangerie & Grills', address: '2125 Guy St, Montreal, QC',
   merchant_type: 'restaurant', local_business_opt_in: false, opening_hours: null, is_open: true,
-  delivery_eta_minutes: 20, delivery_fee_cents: 500,
+  delivery_eta_minutes: 40, delivery_fee_cents: 500,
 }];
 
 /** The last known directory, immediately. */
