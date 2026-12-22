@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { radius } from '../../theme/theme';
 import { useTheme, type ThemePalette } from '../../theme/ThemeContext';
 import { RemoteImage } from '../RemoteImage';
@@ -60,16 +60,16 @@ function MenuItemRow({ item, styles }: { item: MenuItem; styles: ReturnType<type
           accessibilityLabel={`Add ${item.name} to cart`}
           style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.8 }]}
         >
-          <Ionicons name="add" size={18} color="#FFFFFF" />
+          <Icon name="add" size={18} color="#FFFFFF" />
         </Pressable>
       ) : (
         <View style={styles.stepper}>
           <Pressable onPress={() => decrement(item)} hitSlop={6} accessibilityLabel={`Remove one ${item.name}`}>
-            <Ionicons name="remove-circle" size={22} color={colors.orange} />
+            <Icon name="remove-circle" size={22} color={colors.orange} />
           </Pressable>
           <Text style={styles.qty}>{quantity}</Text>
           <Pressable onPress={() => add(item, alTaib.id)} hitSlop={6} accessibilityLabel={`Add one ${item.name}`}>
-            <Ionicons name="add-circle" size={22} color={colors.orange} />
+            <Icon name="add-circle" size={22} color={colors.orange} />
           </Pressable>
         </View>
       )}

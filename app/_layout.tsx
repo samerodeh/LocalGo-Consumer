@@ -20,6 +20,9 @@ import { usePaymentStore } from '../src/store/paymentStore';
 import { parseAuthLink } from '../src/lib/authDeepLink';
 import { onNotificationTapped, registerForPushNotifications } from '../src/lib/notifications';
 import { ORDER_PROGRESS_KINDS, type NotifyKind } from '../src/lib/notifyPush';
+import { iconFonts } from '../src/components/ui/Icon';
+import { LaunchOverlay } from '../src/components/LaunchOverlay';
+import { colors as brand } from '../src/theme/theme';
 import { warmImageCache } from '../src/lib/imagePrefetch';
 
 function RootNavigator() {
@@ -68,11 +71,9 @@ function RootNavigator() {
     if (isLoggedIn) void registerForPushNotifications();
   }, [isLoggedIn, currentEmail]);
 
-  // Warm the image cache (restaurant heroes + first screenful of menu photos)
-  // once signed in, so browsing feels instant. One-shot per app session.
-  useEffect(() => {
-    if (isLoggedIn) warmImageCache();
-  }, [isLoggedIn]);
+  // Warm the image cache at launch, while the customer is still signing in or
+  // reading the first screen. One-shot per app session.
+  useEffect(() => { warmImageCache(); }, []);
 
   // Tapping a push opens what it was about: a delivery update opens that
   // order, a chat message opens that thread. Before the progress kinds were
@@ -114,7 +115,7 @@ function RootNavigator() {
   }, [beginPasswordRecovery, router]);
 
   if (!bootstrapped) {
-    return <View style={{ flex: 1, backgroundColor: colors.offWhite }} />;
+    return <View style={{ flex: 1, backgroundColor: brand.orange }}><LaunchOverlay ready={false} /></View>;
   }
 
   return (
@@ -132,6 +133,8 @@ function RootNavigator() {
           <Stack.Screen name="merchant-admin" options={{ presentation: 'modal' }} />
           <Stack.Screen name="review-admin" options={{ presentation: 'modal' }} />
           <Stack.Screen name="address" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="notifications" options={{ presentation: 'modal' }} />
           <Stack.Screen name="payment" options={{ presentation: 'modal' }} />
           <Stack.Screen name="chat" options={{ presentation: 'modal' }} />
           <Stack.Screen name="support" options={{ presentation: 'modal' }} />
@@ -151,12 +154,14 @@ function RootNavigator() {
         <Stack.Screen name="reset-password" options={{ presentation: 'modal' }} />
         <Stack.Screen name="auth-callback" options={{ animation: 'none' }} />
       </Stack>
+      <LaunchOverlay ready />
     </>
   );
 }
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
+    ...iconFonts,
     'BarlowCondensed-Black': require('../assets/fonts/BarlowCondensed-Black.ttf'),
     'BarlowCondensed-ExtraBold': require('../assets/fonts/BarlowCondensed-ExtraBold.ttf'),
     'BarlowCondensed-Bold': require('../assets/fonts/BarlowCondensed-Bold.ttf'),
@@ -164,7 +169,7 @@ export default function RootLayout() {
   });
 
   if (!fontsLoaded) {
-    return <View style={{ flex: 1 }} />;
+    return <View style={{ flex: 1, backgroundColor: brand.orange }} />;
   }
 
   return (

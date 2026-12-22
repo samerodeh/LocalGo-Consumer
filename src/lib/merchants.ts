@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from './api';
 import { supabase } from './supabase';
 import { restaurantById } from '../data/restaurants';
@@ -130,13 +131,42 @@ export async function saveAdminMerchant(id: string, edit: {
   });
 }
 
+const DIRECTORY_KEY = 'localgo.directory.v1';
+let directory: PublishedMerchant[] | null = null;
+
+/** Al Taib as published today, so a first launch or a sleeping server still
+ *  opens on a real restaurant. Replaced by the server's answer when it lands. */
+const BUNDLED: PublishedMerchant[] = [{
+  id: 'al-taib', name: 'Al Taib', cuisine: 'Boulangerie & Grills', address: '2125 Guy St, Montreal, QC',
+  merchant_type: 'restaurant', local_business_opt_in: false, opening_hours: null, is_open: true,
+  delivery_eta_minutes: 20, delivery_fee_cents: 500,
+}];
+
+/** The last known directory, immediately. */
+export function knownMerchants(): PublishedMerchant[] {
+  return directory ?? BUNDLED;
+}
+
+/** Load the directory saved by the previous session, if there is one. */
+export async function restoreMerchants(): Promise<PublishedMerchant[]> {
+  if (!directory) {
+    try {
+      const saved = JSON.parse((await AsyncStorage.getItem(DIRECTORY_KEY)) ?? 'null');
+      if (!directory && Array.isArray(saved) && saved.length) directory = saved;
+    } catch { /* The bundled listing stands in. */ }
+  }
+  return knownMerchants();
+}
+
 export async function publishedMerchants(): Promise<PublishedMerchant[]> {
   if (!API_URL) throw new Error('The merchant directory is unavailable.');
   const response = await fetch(`${API_URL}/v1/merchants`);
   if (!response.ok) throw new Error('The merchant directory is temporarily unavailable.');
   const body = await response.json();
   if (!Array.isArray(body.merchants)) throw new Error('The merchant directory returned invalid data.');
-  return body.merchants;
+  directory = body.merchants as PublishedMerchant[];
+  void AsyncStorage.setItem(DIRECTORY_KEY, JSON.stringify(directory)).catch(() => {});
+  return directory;
 }
 
 /** Static assets and menus are presentation data; publication comes only from the server. */

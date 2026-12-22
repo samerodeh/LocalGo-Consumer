@@ -55,3 +55,6 @@ backend/app/goer/chroma_db/
 
 # Agent/editor config - kept locally, excluded from git and EAS builds
 .claude/
+
+# Web export
+dist/

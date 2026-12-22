@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { radius, space } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import type { Restaurant } from '../../types';
@@ -52,7 +52,7 @@ export function FeaturedBanner({ restaurant, onPress }: Props) {
         />
         <View style={styles.content}>
           <View style={styles.etaRow}>
-            <Ionicons name="flash" size={13} color={colors.orangeLight} />
+            <Icon name="flash" size={13} color={colors.orangeLight} />
             <Text style={[styles.eta, { color: colors.orangeLight }]}>
               {restaurant.isOpen ? `About ${restaurant.deliveryTime} to your door` : 'Closed right now'}
             </Text>
@@ -65,7 +65,7 @@ export function FeaturedBanner({ restaurant, onPress }: Props) {
           </Text>
           <View style={[styles.cta, { backgroundColor: colors.orange }]}>
             <Text style={[styles.ctaText, { color: colors.onAccent }]}>See the menu</Text>
-            <Ionicons name="arrow-forward" size={15} color={colors.onAccent} />
+            <Icon name="arrow-forward" size={15} color={colors.onAccent} />
           </View>
         </View>
       </LinearGradient>

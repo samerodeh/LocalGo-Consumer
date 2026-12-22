@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { radius } from '../../theme/theme';
 import { useTheme, type ThemePalette } from '../../theme/ThemeContext';
 import { sendGoerMessage } from '../../goer/send';
@@ -13,7 +13,7 @@ export function CartSummaryCard({ snapshot }: { snapshot: CartSummarySnapshot })
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Ionicons name="cart" size={15} color={colors.orange} />
+        <Icon name="cart" size={15} color={colors.orange} />
         <Text style={styles.headerText}>Your cart</Text>
       </View>
       {snapshot.lines.map((line) => (
@@ -44,7 +44,7 @@ export function CartSummaryCard({ snapshot }: { snapshot: CartSummarySnapshot })
         accessibilityLabel="Start checkout"
       >
         <Text style={styles.checkoutText}>Checkout</Text>
-        <Ionicons name="arrow-forward" size={13} color={colors.orange} />
+        <Icon name="arrow-forward" size={13} color={colors.orange} />
       </Pressable>
     </View>
   );

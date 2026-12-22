@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -11,9 +11,9 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
+import { Icon } from '../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { elevation, radius, space } from '../src/theme/theme';
 import { Chip } from '../src/components/ui/Chip';
 import { IconButton } from '../src/components/ui/IconButton';
@@ -23,88 +23,18 @@ import { DisplayText } from '../src/components/DisplayText';
 import { GradientButton } from '../src/components/GradientButton';
 import { PressableScale } from '../src/components/ui/PressableScale';
 import { useAddressStore, addressDisplayName } from '../src/store/addressStore';
-import { searchAddresses, reverseGeocode, type GeoResult } from '../src/lib/geocoding';
+import { findNearbyAddresses, LocationError } from '../src/lib/currentLocation';
+import { successFeedback } from '../src/lib/haptics';
+import { searchAddresses, type GeoResult } from '../src/lib/geocoding';
 import { DELIVERY_ZONE, isInDeliveryZone } from '../src/lib/deliveryZone';
 import type { DeliveryPreference, PersonalLabel } from '../src/types';
 
 const LABELS: PersonalLabel[] = ['Home', 'Work', 'None'];
 const PREFERENCES: DeliveryPreference[] = ['Leave at door', 'Meet at door'];
-const LOCATION_TIMEOUT_MS = 12000;
-const MAX_ADDRESS_ACCURACY_METERS = 100;
-type DevicePosition = { lat: number; lng: number; accuracy: number };
-
-function browserFix(options: PositionOptions): Promise<DevicePosition> {
-  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
-    (position) => resolve({
-      lat: position.coords.latitude,
-      lng: position.coords.longitude,
-      accuracy: position.coords.accuracy,
-    }),
-    (error) => reject(error),
-    options,
-  ));
-}
-
-async function browserPosition(): Promise<DevicePosition> {
-  if (!navigator.geolocation || !window.isSecureContext) {
-    throw new Error('Browser location needs a secure page and location support. Use localhost or HTTPS.');
-  }
-  let firstError: GeolocationPositionError | undefined;
-  try {
-    // Wi-Fi positioning is often available on laptops even when a fresh GPS fix is not.
-    const quick = await browserFix({ enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 });
-    if (quick.accuracy <= MAX_ADDRESS_ACCURACY_METERS) return quick;
-  } catch (error) {
-    firstError = error as GeolocationPositionError;
-    if (firstError.code === 1) {
-      throw new Error('Location access is blocked in this browser. Allow location for localhost, then try again.');
-    }
-  }
-  try {
-    const precise = await browserFix({ enableHighAccuracy: true, maximumAge: 0, timeout: LOCATION_TIMEOUT_MS });
-    if (precise.accuracy <= MAX_ADDRESS_ACCURACY_METERS) return precise;
-    throw new Error('Your browser location is too approximate to identify a street address. Search for your address instead.');
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith('Your browser location')) throw error;
-    const code = (error as GeolocationPositionError).code;
-    if (code === 1) throw new Error('Location access is blocked in this browser. Allow location for localhost, then try again.');
-    if (code === 3 || firstError?.code === 3) throw new Error('Location timed out. Turn on device location services or search for your address.');
-    throw new Error('This browser could not provide a location. Check device location services or search for your address.');
-  }
-}
-
-async function nativePosition(): Promise<DevicePosition> {
-  const enabled = await Location.hasServicesEnabledAsync();
-  if (!enabled) throw new Error('Turn on Location in your phone settings, then try again.');
-  const permission = await Location.requestForegroundPermissionsAsync();
-  if (!permission.granted) throw new Error('Allow LocalGO to use your location in Android settings, or search for your address.');
-  if (Platform.OS === 'android' && permission.android?.accuracy === 'coarse') {
-    throw new Error('Allow Precise location for LocalGO in Android settings to identify your street address.');
-  }
-  const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 100 }).catch(() => null);
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const current = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-      new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(new Error('Location is taking too long. Try again outdoors or search for your address.')), LOCATION_TIMEOUT_MS);
-      }),
-    ]);
-    if (current.coords.accuracy !== null && current.coords.accuracy <= MAX_ADDRESS_ACCURACY_METERS) {
-      return { lat: current.coords.latitude, lng: current.coords.longitude, accuracy: current.coords.accuracy };
-    }
-    throw new Error('Your location is too approximate to identify a street address. Try again outdoors or search for your address.');
-  } catch (error) {
-    if (lastKnown) return { lat: lastKnown.coords.latitude, lng: lastKnown.coords.longitude, accuracy: lastKnown.coords.accuracy ?? 100 };
-    throw error;
-  } finally {
-    if (timeout) clearTimeout(timeout);
-  }
-}
 
 export default function AddressScreen() {
   const router = useRouter();
-  const { add } = useLocalSearchParams<{ add?: string }>();
+  const { add, locate } = useLocalSearchParams<{ add?: string; locate?: string }>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const addresses = useAddressStore((s) => s.allAddresses);
@@ -128,6 +58,8 @@ export default function AddressScreen() {
   const [searching, setSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [nearby, setNearby] = useState<GeoResult[]>([]);
+  const [blocked, setBlocked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const canSave = addressLine.trim().length > 0 && coords !== null;
@@ -166,32 +98,36 @@ export default function AddressScreen() {
     setPostalCode(r.postalCode);
     setCoords({ lat: r.latitude, lng: r.longitude });
     setSuggestions([]);
+    setNearby([]);
     setHasSearched(false);
-    setNotice({ kind: 'success', text: 'Montreal address selected. Check the street number and unit before saving.' });
+    setNotice({ kind: 'success', text: 'Address found. Add your unit and door code so the driver can reach you.' });
   };
 
-  const useCurrentLocation = async () => {
+  const detectLocation = useCallback(async () => {
     setLocating(true);
     setNotice(null);
-    setCoords(null);
+    setNearby([]);
+    setBlocked(false);
     try {
-      const position = Platform.OS === 'web' ? await browserPosition() : await nativePosition();
-      if (!isInDeliveryZone(position.lat, position.lng)) {
-        throw new Error(`Your current location is outside our ${DELIVERY_ZONE.radiusKm} km Montreal delivery area. Search for a delivery address within it.`);
-      }
-      const geo = await reverseGeocode(position.lat, position.lng);
-      if (geo) {
-        applyResult(geo);
-        setNotice({ kind: 'success', text: 'Location found. Double-check the street number and unit before saving.' });
-      } else {
-        throw new Error('We found your location but could not identify a Montreal street address. Search for your address below.');
-      }
+      const { options, accuracy } = await findNearbyAddresses();
+      // A sharp fix with one clear building needs no question.
+      if (options.length === 1 || accuracy <= 12) applyResult(options[0]);
+      else setNearby(options);
     } catch (error) {
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Could not get location. Search for your address below.' });
+      setBlocked(error instanceof LocationError && error.problem === 'denied' && Platform.OS !== 'web');
+      setNotice({ kind: 'error', text: error instanceof LocationError ? error.message : "We couldn't get your location. Type your address below." });
     } finally {
       setLocating(false);
     }
-  };
+  }, []);
+
+  // Opened from "Use my current location" on Home: start right away, once.
+  const autoLocated = useRef(false);
+  useEffect(() => {
+    if (locate !== '1' || autoLocated.current) return;
+    autoLocated.current = true;
+    void detectLocation();
+  }, [locate, detectLocation]);
 
   const resetForm = () => {
     setAddressLine('');
@@ -201,6 +137,7 @@ export default function AddressScreen() {
     setInstructions('');
     setCoords(null);
     setSuggestions([]);
+    setNearby([]);
     setHasSearched(false);
     setNotice(null);
   };
@@ -215,10 +152,6 @@ export default function AddressScreen() {
       // Refuse addresses outside the deliverable service area.
       if (!isInDeliveryZone(coords.lat, coords.lng)) {
         setNotice({ kind: 'error', text: `This address is outside our ${DELIVERY_ZONE.radiusKm} km Montreal delivery area. Choose another Montreal address.` });
-        Alert.alert(
-          'Outside our delivery area',
-          `We only deliver within ${DELIVERY_ZONE.radiusKm} km of ${DELIVERY_ZONE.label}. Please enter a delivery address inside that area.`,
-        );
         return;
       }
       // Don't let the user add the same place twice — an address is a duplicate
@@ -232,7 +165,6 @@ export default function AddressScreen() {
       );
       if (isDuplicate) {
         setNotice({ kind: 'error', text: 'You already have this address in your list.' });
-        Alert.alert('Address already saved', 'You already have this address in your list.');
         return;
       }
       await save({
@@ -247,8 +179,11 @@ export default function AddressScreen() {
         deliveryPreference: preference,
         makeDefault: true,
       });
+      successFeedback();
       resetForm();
       setAdding(false);
+      // Came here to set one address: go straight back to what they were doing.
+      if (add === '1' || locate === '1') handleClose();
     } finally {
       setSaving(false);
     }
@@ -298,7 +233,7 @@ export default function AddressScreen() {
                     { backgroundColor: isDefault ? colors.orangeTint : colors.gray100 },
                   ]}
                 >
-                  <Ionicons
+                  <Icon
                     name={
                       address.personalLabel === 'Home'
                         ? 'home'
@@ -319,7 +254,7 @@ export default function AddressScreen() {
                   </Text>
                 </View>
                 {isDefault ? (
-                  <Ionicons name="checkmark-circle" size={22} color={colors.orange} />
+                  <Icon name="checkmark-circle" size={22} color={colors.orange} />
                 ) : null}
                 <Pressable
                   onPress={() => remove(address.id)}
@@ -327,7 +262,7 @@ export default function AddressScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`Delete ${addressDisplayName(address)}`}
                 >
-                  <Ionicons name="trash-outline" size={20} color={colors.gray400} />
+                  <Icon name="trash-outline" size={20} color={colors.gray400} />
                 </Pressable>
               </Pressable>
             );
@@ -337,20 +272,42 @@ export default function AddressScreen() {
             <View style={styles.form}>
               <PressableScale
                 style={styles.locateButton}
-                onPress={useCurrentLocation}
+                onPress={() => void detectLocation()}
                 disabled={locating}
                 accessibilityRole="button"
-                accessibilityLabel={locating ? 'Detecting your location' : 'Use my current location'}
+                accessibilityLabel={locating ? 'Finding your location' : 'Use my current location'}
               >
                 {locating ? (
                   <ActivityIndicator size="small" color={colors.orange} />
                 ) : (
-                  <Ionicons name="navigate" size={18} color={colors.orange} />
+                  <Icon name="navigate" size={18} color={colors.orange} />
                 )}
                 <Text style={styles.locateText}>
-                  {locating ? 'Detecting your location…' : 'Use my current location'}
+                  {locating ? 'Finding you…' : 'Use my current location'}
                 </Text>
               </PressableScale>
+
+              {nearby.length > 0 ? (
+                <Animated.View entering={FadeInDown.duration(220)} style={styles.nearby}>
+                  <Text style={styles.nearbyTitle}>Which building are you in?</Text>
+                  {nearby.map((option, i) => (
+                    <PressableScale
+                      key={option.label}
+                      haptic
+                      style={[styles.suggestionRow, i > 0 && styles.suggestionDivider]}
+                      onPress={() => applyResult(option)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Deliver to ${option.label}`}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.nearbyLine}>{option.addressLine}</Text>
+                        <Text style={styles.nearbyMeta}>{[option.city, option.postalCode].filter(Boolean).join(', ')}</Text>
+                      </View>
+                      <Icon name="chevron-forward" size={18} color={colors.gray400} />
+                    </PressableScale>
+                  ))}
+                </Animated.View>
+              ) : null}
 
               {notice ? (
                 <Text
@@ -359,6 +316,11 @@ export default function AddressScreen() {
                 >
                   {notice.text}
                 </Text>
+              ) : null}
+              {blocked ? (
+                <PressableScale onPress={() => void Linking.openSettings()} accessibilityRole="button" style={styles.settingsLink}>
+                  <Text style={styles.settingsLinkText}>Open Settings</Text>
+                </PressableScale>
               ) : null}
 
               <View>
@@ -374,6 +336,8 @@ export default function AddressScreen() {
                       setSuggestions([]);
                       setHasSearched(false);
                       setNotice(null);
+                      setNearby([]);
+                      setBlocked(false);
                     }}
                     autoCorrect={false}
                   />
@@ -396,7 +360,7 @@ export default function AddressScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={`Select ${s.label}`}
                       >
-                        <Ionicons name="location-outline" size={16} color={colors.textLight} />
+                        <Icon name="location-outline" size={16} color={colors.textLight} />
                         <Text style={styles.suggestionText} numberOfLines={2}>
                           {s.label}
                         </Text>
@@ -475,7 +439,7 @@ export default function AddressScreen() {
               accessibilityRole="button"
             >
               <View style={styles.addIcon}>
-                <Ionicons name="add" size={20} color={colors.orange} />
+                <Icon name="add" size={20} color={colors.orange} />
               </View>
               <Text style={styles.addButtonText}>Add a new address</Text>
             </Pressable>
@@ -488,6 +452,12 @@ export default function AddressScreen() {
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
+    nearby: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.gray200, paddingHorizontal: space.md, paddingTop: space.md },
+    nearbyTitle: { fontSize: 15, fontWeight: '700', color: colors.navy, marginBottom: space.xs },
+    nearbyLine: { fontSize: 15, fontWeight: '600', color: colors.navy },
+    nearbyMeta: { fontSize: 13, color: colors.textLight, marginTop: 1 },
+    settingsLink: { alignSelf: 'flex-start', paddingVertical: space.xs },
+    settingsLinkText: { color: colors.orangeDark, fontWeight: '700', fontSize: 14 },
     safe: { flex: 1, backgroundColor: colors.offWhite },
     header: {
       flexDirection: 'row',

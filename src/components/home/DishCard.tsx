@@ -9,7 +9,8 @@ import type { DishPick } from './discovery';
 interface Props {
   pick: DishPick;
   onPress: () => void;
-  width?: number;
+  /** Points on a shelf, or '100%' in a grid. */
+  width?: number | '100%';
 }
 
 /** Compact dish tile for horizontal shelves: photo, name, price, and which kitchen it's from. */
@@ -26,7 +27,7 @@ export function DishCard({ pick, onPress, width = 156 }: Props) {
       <RemoteImage
         urlString={item.imageURL}
         fallbackIcon={item.icon}
-        style={[styles.photo, { width, height: width * 0.78 }]}
+        style={[styles.photo, typeof width === 'number' ? { width, height: width * 0.78 } : { width, aspectRatio: 1.28 }]}
         borderRadius={radius.lg}
         iconSize={28}
         fit={itemFit(item)}

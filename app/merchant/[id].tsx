@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
 import { DisplayText } from '../../src/components/DisplayText';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { useTheme } from '../../src/theme/ThemeContext';
@@ -32,7 +32,7 @@ export default function MerchantProfileScreen() {
     <View style={{ height: 58, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg }}>
       <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back"
         style={{ minWidth: 44, minHeight: 44, justifyContent: 'center' }}>
-        <Ionicons name="arrow-back" size={24} color={colors.navy} />
+        <Icon name="arrow-back" size={24} color={colors.navy} />
       </Pressable>
       <Text style={{ color: colors.navy, fontSize: 19, fontWeight: '800' }}>Merchant</Text>
     </View>

@@ -1,5 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
+import { Icon } from './Icon';
 import { elevation, radius } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import { PressableScale } from './PressableScale';
@@ -35,6 +36,7 @@ export function QuantityStepper({
   if (quantity <= 0) {
     return (
       <PressableScale
+        haptic
         onPress={onAdd}
         accessibilityRole="button"
         accessibilityLabel={`Add ${itemName}`}
@@ -47,7 +49,7 @@ export function QuantityStepper({
           elevation('card', colors.shadow),
         ]}
       >
-        <Ionicons name="add" size={icon + 2} color={colors.navy} />
+        <Icon name="add" size={icon + 2} color={colors.navy} />
       </PressableScale>
     );
   }
@@ -61,6 +63,7 @@ export function QuantityStepper({
       ]}
     >
       <PressableScale
+        haptic
         onPress={onRemove}
         accessibilityRole="button"
         accessibilityLabel={quantity === 1 ? `Remove ${itemName}` : `Remove one ${itemName}`}
@@ -68,19 +71,22 @@ export function QuantityStepper({
         pressedScale={0.85}
         style={[styles.seg, { width: h }]}
       >
-        <Ionicons
+        <Icon
           name={trashAtOne && quantity === 1 ? 'trash-outline' : 'remove'}
           size={icon}
           color={colors.offWhite}
         />
       </PressableScale>
-      <Text
+      <Animated.Text
+        key={quantity}
+        entering={ZoomIn.duration(140)}
         style={[styles.count, { color: colors.offWhite }]}
         accessibilityLabel={`${quantity} in cart`}
       >
         {quantity}
-      </Text>
+      </Animated.Text>
       <PressableScale
+        haptic
         onPress={onAdd}
         accessibilityRole="button"
         accessibilityLabel={`Add one more ${itemName}`}
@@ -88,7 +94,7 @@ export function QuantityStepper({
         pressedScale={0.85}
         style={[styles.seg, { width: h }]}
       >
-        <Ionicons name="add" size={icon} color={colors.offWhite} />
+        <Icon name="add" size={icon} color={colors.offWhite} />
       </PressableScale>
     </View>
   );

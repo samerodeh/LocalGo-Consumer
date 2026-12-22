@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
@@ -13,7 +13,8 @@ import { ConfirmModal } from '../../src/components/ConfirmModal';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { QuantityStepper } from '../../src/components/ui/QuantityStepper';
-import { restaurantById } from '../../src/data/restaurants';
+import { needsChoices, optionsFor, requestText } from '../../src/data/itemOptions';
+import { alTaib, restaurantById } from '../../src/data/restaurants';
 import { itemFit } from '../../src/components/ui/photoFit';
 import { useCartStore } from '../../src/store/cartStore';
 import { useAddressStore } from '../../src/store/addressStore';
@@ -40,6 +41,9 @@ export default function CartScreen() {
   const deliveryFee = useCartStore((s) => s.deliveryFee());
   const cartRestaurantID = useCartStore((s) => s.restaurantID);
   const cartRevision = useCartStore((s) => s.revision);
+  const cartBusy = useCartStore((s) => s.busy);
+  const requests = useCartStore((s) => s.requests);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const defaultAddress = useAddressStore((s) => s.defaultAddress);
   const currentUser = useAuthStore((s) => s.currentUser);
@@ -60,19 +64,22 @@ export default function CartScreen() {
 
   const total = round2(subtotal + deliveryFee + tip);
   const hasValidLocation = isValidDeliveryLocation(defaultAddress);
-  const openAddressForm = () => router.push({ pathname: '/address', params: { add: '1' } });
+  const openAddressForm = () => router.push({ pathname: '/address', params: { add: '1', locate: '1' } });
 
   // Checkout is gated on a verified delivery location: no valid address, no
   // confirm dialog — the user is routed to the Address screen instead.
   const startCheckout = () => {
     const cart = useCartStore.getState();
     if (serverCartEnabled && (cart.busy || cart.pending || cart.revision === null)) {
-      Alert.alert(
-        'Cart not ready',
-        'Load your server cart and reconcile pending requests before checkout.',
-      );
+      setProblem(cart.busy ? 'Still updating your cart. Try again in a moment.' : 'Refresh your cart above, then place your order.');
       return;
     }
+    const incomplete = lines.find((line) => needsChoices(line.item, requests[line.item.id]));
+    if (incomplete) {
+      router.push({ pathname: '/restaurant/[id]', params: { id: cartRestaurantID ?? alTaib.id, item: incomplete.item.id } });
+      return;
+    }
+    setProblem(null);
     if (!isValidDeliveryLocation(useAddressStore.getState().defaultAddress)) {
       openAddressForm();
       return;
@@ -105,19 +112,16 @@ export default function CartScreen() {
     if (useAuthStore.getState().currentUser?.email !== currentUser?.email) return;
     if (result.ok) {
       // Paid but undispatched: the money is gone, so this must never look like
-      // a failure the user should retry.
-      if (result.warning) {
-        Alert.alert('Order placed', result.warning);
-      }
+      // a failure the user should retry. The confirmation screen says so.
       // Replace (not push) so the hardware back button can't return to the
       // now-paid, cleared cart. The id lets the confirmation screen show this
       // exact order rather than guessing at the newest one.
-      router.replace({ pathname: '/order-confirmed', params: { id: result.orderId } });
+      router.replace({ pathname: '/order-confirmed', params: { id: result.orderId, ...(result.warning ? { notice: result.warning } : {}) } });
     } else if (result.canceled) {
       // User dismissed the payment sheet. Nothing was charged and the cart is
       // untouched — say nothing and leave them on it.
     } else {
-      Alert.alert('Order Failed', result.error);
+      setProblem(result.error);
     }
   };
 
@@ -185,7 +189,7 @@ export default function CartScreen() {
                 </Text>
               </View>
               <View style={styles.addMore}>
-                <Ionicons name="add" size={16} color={colors.navy} />
+                <Icon name="add" size={16} color={colors.navy} />
                 <Text style={styles.addMoreText}>Add items</Text>
               </View>
             </Pressable>
@@ -208,6 +212,17 @@ export default function CartScreen() {
                 <Text style={styles.rowName} numberOfLines={2}>
                   {line.item.name}
                 </Text>
+                {needsChoices(line.item, requests[line.item.id]) ? (
+                  <Text style={[styles.rowNote, { color: colors.danger }]}>Choose what goes in before you order</Text>
+                ) : requestText(requests[line.item.id]) ? (
+                  <Text style={styles.rowNote} numberOfLines={3}>{requestText(requests[line.item.id])}</Text>
+                ) : null}
+                {optionsFor(line.item) ? (
+                  <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={`Edit choices for ${line.item.name}`}
+                    onPress={() => router.push({ pathname: '/restaurant/[id]', params: { id: cartRestaurantID ?? alTaib.id, item: line.item.id } })}>
+                    <Text style={styles.rowEdit}>Edit choices</Text>
+                  </Pressable>
+                ) : null}
                 <Text style={styles.rowPrice}>${(line.item.price * line.quantity).toFixed(2)}</Text>
               </View>
               <QuantityStepper
@@ -240,7 +255,7 @@ export default function CartScreen() {
               { backgroundColor: hasValidLocation ? colors.orangeTint : colors.dangerTint },
             ]}
           >
-            <Ionicons
+            <Icon
               name={hasValidLocation ? 'location' : 'alert-circle'}
               size={20}
               color={hasValidLocation ? colors.orange : colors.danger}
@@ -261,7 +276,7 @@ export default function CartScreen() {
                 : 'Needed before you can place your order'}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.gray400} />
+          <Icon name="chevron-forward" size={18} color={colors.gray400} />
         </Pressable>
 
         {/* Tip your driver (DoorDash-style) */}
@@ -323,10 +338,12 @@ export default function CartScreen() {
       </ScrollView>
 
       <View style={styles.checkoutBar}>
+        {problem ? <Text style={styles.problem} accessibilityLiveRegion="polite">{problem}</Text> : null}
         <GradientButton
           title="Place order"
           trailing={`$${total.toFixed(2)}`}
           loading={processing}
+          disabled={cartBusy}
           onPress={startCheckout}
         />
       </View>
@@ -415,6 +432,9 @@ const makeStyles = (colors: ThemePalette) =>
     rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.gray200 },
     rowImage: { width: 56, height: 56 },
     rowName: { fontSize: 15, fontWeight: '700', color: colors.navy },
+    rowNote: { fontSize: 13, lineHeight: 18, color: colors.textLight },
+    rowEdit: { fontSize: 13, fontWeight: '700', color: colors.orangeDark, paddingVertical: 2 },
+    problem: { fontSize: 14, lineHeight: 20, color: colors.danger, marginBottom: space.md },
     rowPrice: { fontSize: 14, color: colors.textLight, fontWeight: '600' },
     addressCard: { flexDirection: 'row', alignItems: 'center', gap: space.md },
     iconTile: {

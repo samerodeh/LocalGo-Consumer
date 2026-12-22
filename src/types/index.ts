@@ -41,6 +41,8 @@ export interface MenuItem {
 export interface CartLine {
   item: MenuItem;
   quantity: number;
+  /** Choices and requests for this line, already flattened to one sentence. */
+  note?: string;
 }
 
 export interface StoredUser {
@@ -116,6 +118,8 @@ export interface OrderItemRecord {
   id: string;
   menuItemID: string;
   name: string;
+  /** Bowl fillings or a request, as the customer entered them. */
+  note?: string;
   unitPriceCents: number;
   quantity: number;
   lineTotalCents: number;

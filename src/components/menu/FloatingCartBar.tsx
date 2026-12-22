@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeOutDown, SlideInDown, ZoomIn } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accentGradient, elevation, radius, space } from '../../theme/theme';
@@ -16,7 +17,9 @@ export function FloatingCartBar({ itemCount, subtotal, onPress }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View
+    <Animated.View
+      entering={SlideInDown.springify().damping(18).stiffness(180)}
+      exiting={FadeOutDown.duration(160)}
       pointerEvents="box-none"
       style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, space.lg) }]}
     >
@@ -33,13 +36,13 @@ export function FloatingCartBar({ itemCount, subtotal, onPress }: Props) {
           style={styles.bar}
         >
           <View style={[styles.count, { backgroundColor: colors.onAccent }]}>
-            <Text style={[styles.countText, { color: colors.orangeDark }]}>{itemCount}</Text>
+            <Animated.Text key={itemCount} entering={ZoomIn.duration(160)} style={[styles.countText, { color: colors.orangeDark }]}>{itemCount}</Animated.Text>
           </View>
           <Text style={[styles.label, { color: colors.onAccent }]}>View cart</Text>
           <Text style={[styles.amount, { color: colors.onAccent }]}>${subtotal.toFixed(2)}</Text>
         </LinearGradient>
       </PressableScale>
-    </View>
+    </Animated.View>
   );
 }
 

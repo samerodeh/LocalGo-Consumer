@@ -9,7 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
@@ -26,6 +26,7 @@ import { DisplayText } from '../src/components/DisplayText';
 import { GradientButton } from '../src/components/GradientButton';
 import { OrderReceipt } from '../src/components/OrderReceipt';
 import { useOrdersStore } from '../src/store/ordersStore';
+import { knownMerchants } from '../src/lib/merchants';
 import { itemCountLabel, money } from '../src/lib/orderFormat';
 
 /**
@@ -42,14 +43,16 @@ export default function OrderConfirmedScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const params = useLocalSearchParams<{ id?: string; eta?: string }>();
-  const eta = params.eta || '25–35 min';
+  const params = useLocalSearchParams<{ id?: string; notice?: string }>();
 
   const orders = useOrdersStore((s) => s.orders);
   const order = useMemo(
     () => (params.id ? orders.find((o) => o.id === params.id) : orders[0]),
     [orders, params.id],
   );
+
+  const minutes = knownMerchants().find((m) => m.id === order?.restaurantID)?.delivery_eta_minutes;
+  const eta = minutes ? `About ${minutes} min` : 'Shown once a driver accepts';
 
   // Checkmark badge: pop in with a slight overshoot.
   const badge = useSharedValue(0);
@@ -85,7 +88,7 @@ export default function OrderConfirmedScreen() {
           <PulseRing delay={700} color={colors.orangeLight} />
           <PulseRing delay={1400} color={colors.orange} />
           <Animated.View style={[styles.badge, badgeStyle]}>
-            <Ionicons name="checkmark-sharp" size={64} color={colors.onAccent} />
+            <Icon name="checkmark-sharp" size={64} color={colors.onAccent} />
           </Animated.View>
         </View>
 
@@ -98,7 +101,7 @@ export default function OrderConfirmedScreen() {
         <Reveal delay={500}>
           <View style={styles.riderRow}>
             <Animated.View style={bobStyle}>
-              <Ionicons name="bicycle" size={22} color={colors.orange} />
+              <Icon name="bicycle" size={22} color={colors.orange} />
             </Animated.View>
             <Text style={styles.subtitle}>
               {order
@@ -108,9 +111,11 @@ export default function OrderConfirmedScreen() {
           </View>
         </Reveal>
 
+        {params.notice ? <Text style={[styles.subtitle, { color: colors.danger, textAlign: 'center' }]}>{params.notice}</Text> : null}
+
         {/* ETA + the order's own reference, so the customer can quote it. */}
         <Reveal delay={640} style={styles.etaCard}>
-          <Ionicons name="time-outline" size={20} color={colors.orange} />
+          <Icon name="time-outline" size={20} color={colors.orange} />
           <View style={{ flex: 1 }}>
             <Text style={styles.etaLabel}>Estimated arrival</Text>
             <Text style={styles.etaValue}>{eta}</Text>
@@ -141,7 +146,7 @@ export default function OrderConfirmedScreen() {
         ) : null}
 
         <Reveal delay={1000}>
-          <Text style={styles.thanks}>Thanks for ordering with LocalGO 🧡</Text>
+          <Text style={styles.thanks}>Thanks for ordering with LocalGO</Text>
         </Reveal>
       </ScrollView>
 

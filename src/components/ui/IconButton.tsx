@@ -1,5 +1,5 @@
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon';
 import { elevation } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import type { IoniconName } from '../../types';
@@ -61,7 +61,7 @@ export function IconButton({
         style,
       ]}
     >
-      <Ionicons name={icon} size={iconSize} color={fg} />
+      <Icon name={icon} size={iconSize} color={fg} />
     </PressableScale>
   );
 }

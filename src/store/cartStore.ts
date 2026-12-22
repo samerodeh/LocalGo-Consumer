@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CartLine, MenuItem } from '../types';
 import { menuItemById } from '../data/menu';
+import type { ItemRequest } from '../data/itemOptions';
 import { CartApiError, customerToken, requestCart, serverCartEnabled, validateCart, type CartRequest, type ServerCart } from '../lib/serverCart';
 
 const DELIVERY_FEE = 5;
@@ -15,13 +16,17 @@ interface CartState {
   busy: boolean;
   error: string | null;
   pending: CartRequest | null;
+  /** Choices and notes per item id. Kept on the device; the server cart only prices items. */
+  requests: Record<string, ItemRequest>;
+  setRequest: (itemID: string, request: ItemRequest | null) => void;
+  clearRequests: () => void;
   configure: (email: string | null) => Promise<void>;
   refresh: () => Promise<void>;
   refreshPrices: () => Promise<void>;
   retryPending: () => Promise<void>;
   acceptServerCart: (cart: ServerCart) => void;
   mutate: (operation: 'add' | 'set' | 'remove' | 'clear' | 'reprice' | 'decrement', productId?: string, quantity?: number) => Promise<void>;
-  add: (item: MenuItem, restaurantID?: string) => void;
+  add: (item: MenuItem, restaurantID?: string, quantity?: number) => void;
   decrement: (item: MenuItem) => void;
   removeLine: (itemID: string) => void;
   clear: () => void;
@@ -34,20 +39,52 @@ interface CartState {
 
 let generation = 0;
 let queue: Promise<void> = Promise.resolve();
+/** Changes sent or waiting. While several are in flight the tapped quantities stay on screen. */
+let inFlight = 0;
+const requestsKey = (owner: string) => `localgo.cart-requests:${owner.toLowerCase()}`;
 const pendingKey = (owner: string) => `localgo.server-cart.pending:${owner.toLowerCase()}`;
 
 export const useCartStore = create<CartState>((set, get) => {
   const report = (error: unknown, epoch: number) => {
     if (generation === epoch) set({ error: error instanceof Error ? error.message : 'Cart request failed.' });
   };
+  const linesFrom = (cart: ServerCart): CartLine[] => cart.lines.map(line => ({ quantity: line.quantity, item: {
+    ...(menuItemById(line.product_id) ?? { id: line.product_id, category: 'Cart', icon: 'restaurant' as const,
+      itemDescription: null, imageURL: null }),
+    id: line.product_id, name: line.name, price: line.unit_price_cents / 100,
+  } }));
+  /** Show a tap at once; the server's reply confirms or corrects it. */
+  const showNow = (item: MenuItem, change: number, restaurantID?: string) => set(state => {
+    const found = state.lines.some(line => line.item.id === item.id);
+    const lines = (found ? state.lines : [...state.lines, { item, quantity: 0 }])
+      .map(line => line.item.id === item.id ? { ...line, quantity: line.quantity + change } : line)
+      .filter(line => line.quantity > 0);
+    return { lines, restaurantID: lines.length ? state.restaurantID ?? restaurantID ?? null : null };
+  });
+  const saveRequests = (requests: Record<string, ItemRequest>) => {
+    set({ requests });
+    const owner = get().ownerEmail;
+    if (owner) void AsyncStorage.setItem(requestsKey(owner), JSON.stringify(requests)).catch(() => {});
+  };
+  const forgetRequest = (id: string) => {
+    if (!get().requests[id]) return;
+    const { [id]: _gone, ...rest } = get().requests;
+    saveRequests(rest);
+  };
   const run = (work: () => Promise<void>): Promise<void> => {
     const epoch = generation;
+    inFlight += 1;
     const next = queue.then(async () => {
       if (epoch !== generation) return;
       set({ busy: true });
       try { await work(); }
-      catch (error) { report(error, epoch); throw error; }
-      finally { if (epoch === generation) set({ busy: false }); }
+      catch (error) {
+        report(error, epoch);
+        const snapshot = get().serverSnapshot;
+        if (epoch === generation) set({ lines: snapshot ? linesFrom(snapshot) : [], restaurantID: snapshot?.merchant_id ?? null });
+        throw error;
+      }
+      finally { if (epoch === generation) { inFlight -= 1; set({ busy: false }); } }
     });
     queue = next.catch(() => {});
     return next;
@@ -82,12 +119,25 @@ export const useCartStore = create<CartState>((set, get) => {
   };
   return {
     lines: [], restaurantID: null, ownerEmail: null, revision: null, serverSnapshot: null,
-    busy: false, error: null, pending: null,
+    busy: false, error: null, pending: null, requests: {},
+    setRequest: (id, request) => {
+      if (!request || (!request.choices.length && !request.note.trim())) { forgetRequest(id); return; }
+      saveRequests({ ...get().requests, [id]: request });
+    },
+    clearRequests: () => saveRequests({}),
     configure: async (email) => {
       const epoch = ++generation;
       queue = Promise.resolve();
-      set({ ownerEmail: email, lines: [], restaurantID: null, revision: null, serverSnapshot: null,
+      inFlight = 0;
+      set({ requests: {}, ownerEmail: email, lines: [], restaurantID: null, revision: null, serverSnapshot: null,
         pending: null, busy: false, error: null });
+      if (email) {
+        try {
+          const kept = await AsyncStorage.getItem(requestsKey(email));
+          if (epoch !== generation) return;
+          if (kept) set({ requests: { ...JSON.parse(kept), ...get().requests } });
+        } catch { /* A lost note only means choosing again. */ }
+      }
       if (!serverCartEnabled || !email) return;
       try {
         const saved = await AsyncStorage.getItem(pendingKey(email));
@@ -121,12 +171,8 @@ export const useCartStore = create<CartState>((set, get) => {
     acceptServerCart: (value) => {
       const cart = validateCart(value);
       if (get().revision !== null && cart.revision < get().revision!) return;
-      const lines = cart.lines.map(line => ({ quantity: line.quantity, item: {
-        ...(menuItemById(line.product_id) ?? { id: line.product_id, category: 'Cart', icon: 'restaurant' as const,
-          itemDescription: null, imageURL: null }),
-        id: line.product_id, name: line.name, price: line.unit_price_cents / 100,
-      } }));
-      set({ lines, restaurantID: cart.merchant_id, revision: cart.revision, serverSnapshot: cart });
+      if (inFlight > 1) { set({ revision: cart.revision, serverSnapshot: cart }); return; }
+      set({ lines: linesFrom(cart), restaurantID: cart.merchant_id, revision: cart.revision, serverSnapshot: cart });
     },
     mutate: (operation, productId, quantity) => run(async () => {
       const epoch = generation;
@@ -135,7 +181,7 @@ export const useCartStore = create<CartState>((set, get) => {
       if (!state.ownerEmail || state.revision === null) throw new Error('Load your signed-in cart first.');
       if (state.pending) throw new Error('Reconcile the pending cart request before making another change.');
       if (operation === 'decrement') {
-        const current = get().quantityFor(productId ?? '');
+        const current = get().serverSnapshot?.lines.find(line => line.product_id === productId)?.quantity ?? 0;
         if (!current) return;
         operation = current === 1 ? 'remove' : 'set';
         quantity = current - 1;
@@ -155,21 +201,29 @@ export const useCartStore = create<CartState>((set, get) => {
       set({ pending, error: null });
       await sendPending(epoch, state.ownerEmail, pending);
     }),
-    add: (item, restaurantID) => {
-      if (serverCartEnabled) { void get().mutate('add', item.id, 1).catch(() => {}); return; }
+    add: (item, restaurantID, quantity = 1) => {
+      if (serverCartEnabled) {
+        if (!get().ownerEmail || get().revision === null || get().pending) {
+          void get().mutate('add', item.id, quantity).catch(() => {}); return;
+        }
+        showNow(item, quantity, restaurantID);
+        void get().mutate('add', item.id, quantity).catch(() => {}); return;
+      }
       set(state => {
         if (restaurantID && state.restaurantID && restaurantID !== state.restaurantID) {
           return { error: 'Clear the cart before switching restaurants.' };
         }
         const exists = state.lines.find(line => line.item.id === item.id);
-        return { lines: exists ? state.lines.map(line => line.item.id === item.id ? { ...line, quantity: line.quantity + 1 } : line)
-          : [...state.lines, { item, quantity: 1 }], restaurantID: state.restaurantID ?? restaurantID ?? null };
+        return { lines: exists ? state.lines.map(line => line.item.id === item.id ? { ...line, quantity: line.quantity + quantity } : line)
+          : [...state.lines, { item, quantity }], restaurantID: state.restaurantID ?? restaurantID ?? null };
       });
     },
     decrement: (item) => {
       const quantity = get().quantityFor(item.id);
       if (!quantity) return;
+      if (quantity === 1) forgetRequest(item.id);
       if (serverCartEnabled) {
+        if (get().revision !== null && !get().pending) showNow(item, -1);
         void get().mutate('decrement', item.id).catch(() => {}); return;
       }
       set(state => {
@@ -179,20 +233,22 @@ export const useCartStore = create<CartState>((set, get) => {
       });
     },
     removeLine: (id) => {
+      forgetRequest(id);
       if (serverCartEnabled) { void get().mutate('remove', id).catch(() => {}); return; }
       set(state => { const lines = state.lines.filter(line => line.item.id !== id);
         return { lines, restaurantID: lines.length ? state.restaurantID : null }; });
     },
     clear: () => {
+      get().clearRequests();
       if (serverCartEnabled) { void get().mutate('clear').catch(() => {}); return; }
       set({ lines: [], restaurantID: null });
     },
     quantityFor: id => get().lines.find(line => line.item.id === id)?.quantity ?? 0,
     itemCount: () => get().lines.reduce((n, line) => n + line.quantity, 0),
-    subtotal: () => serverCartEnabled ? (get().serverSnapshot?.subtotal_cents ?? 0) / 100
+    subtotal: () => serverCartEnabled && !get().busy ? (get().serverSnapshot?.subtotal_cents ?? 0) / 100
       : get().lines.reduce((n, line) => n + line.item.price * line.quantity, 0),
     deliveryFee: () => serverCartEnabled ? (get().serverSnapshot?.delivery_fee_cents ?? 0) / 100
       : get().lines.length ? DELIVERY_FEE : 0,
-    total: () => serverCartEnabled ? (get().serverSnapshot?.total_cents ?? 0) / 100 : get().subtotal() + get().deliveryFee(),
+    total: () => serverCartEnabled && !get().busy ? (get().serverSnapshot?.total_cents ?? 0) / 100 : get().subtotal() + get().deliveryFee(),
   };
 });

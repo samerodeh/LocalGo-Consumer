@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../src/components/ui/Icon';
 import { GradientButton } from '../src/components/GradientButton';
 import { useTheme } from '../src/theme/ThemeContext';
 import { radius, space } from '../src/theme/theme';
@@ -54,7 +54,7 @@ export default function CommercialSettingsScreen() {
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.offWhite }} edges={['top']}>
     <View style={[styles.header, { borderBottomColor: colors.gray200 }]}>
       <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}>
-        <Ionicons name="arrow-back" size={24} color={colors.navy} />
+        <Icon name="arrow-back" size={24} color={colors.navy} />
       </Pressable>
       <Text style={[styles.heading, { color: colors.navy }]}>Business settings</Text>
     </View>

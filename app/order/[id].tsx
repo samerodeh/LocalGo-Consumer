@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
+import type { IoniconName } from '../../src/types';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
@@ -23,7 +24,7 @@ const STEPS: {
   key: DeliveryStatus;
   label: string;
   detail: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IoniconName;
 }[] = [
   {
     key: 'accepted',
@@ -132,7 +133,7 @@ export default function OrderDetailScreen() {
 
         {needsPickupFollowUp(order) ? (
           <View style={styles.followUpCard}>
-            <Ionicons name="information-circle-outline" size={22} color={colors.navy} />
+            <Icon name="information-circle-outline" size={22} color={colors.navy} />
             <View style={styles.followUpText}>
               <Text style={styles.followUpTitle}>No pickup update yet</Text>
               <Text style={styles.followUpBody}>
@@ -144,7 +145,7 @@ export default function OrderDetailScreen() {
 
         {needsDriverFollowUp(order) ? (
           <View style={styles.followUpCard}>
-            <Ionicons name="information-circle-outline" size={22} color={colors.navy} />
+            <Icon name="information-circle-outline" size={22} color={colors.navy} />
             <View style={styles.followUpText}>
               <Text style={styles.followUpTitle}>Still waiting for a driver</Text>
               <Text style={styles.followUpBody}>
@@ -221,7 +222,7 @@ function DeliveryTimeline({
           <View key={step.key} style={styles.stepRow}>
             <View style={styles.stepRail}>
               <View style={[styles.stepNode, done && styles.stepNodeDone]}>
-                <Ionicons
+                <Icon
                   name={step.icon}
                   size={14}
                   color={done ? colors.onAccent : colors.gray400}

@@ -7,6 +7,7 @@ import { publishOrderToDispatch } from './dispatch';
 import { deliveryLocationProblem } from './deliveryLocation';
 import { isPaymentsConfigured, payForOrder } from './payments';
 import { supabase } from './supabase';
+import { needsChoices, requestText } from '../data/itemOptions';
 import { serverCartEnabled } from './serverCart';
 import { beginCheckout, cancelPendingCheckout, forgetCheckout, type CheckoutPin } from './checkoutSession';
 
@@ -65,7 +66,16 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 }
 
 async function placeOrderInternal(input: PlaceOrderInput): Promise<PlaceOrderResult> {
-  const { lines, deliveryAddress, customer, tip } = input;
+  const { deliveryAddress, customer, tip } = input;
+  const requests = useCartStore.getState().requests;
+  const incomplete = input.lines.find((line) => needsChoices(line.item, requests[line.item.id]));
+  if (incomplete) {
+    return { ok: false, error: `Choose what goes in "${incomplete.item.name}" before you order.` };
+  }
+  const lines = input.lines.map((line) => {
+    const note = requestText(requests[line.item.id]);
+    return note ? { ...line, note } : line;
+  });
   if (lines.length === 0) return { ok: false, error: 'Your cart is empty.' };
 
   // Hard gate, shared by the Cart screen and Goer: no order leaves the device
@@ -185,6 +195,7 @@ async function placeOrderInternal(input: PlaceOrderInput): Promise<PlaceOrderRes
       accessToken,
     });
 
+    if (useCartStore.getState().ownerEmail === email || !email) useCartStore.getState().clearRequests();
     if (serverCartEnabled) {
       if (dispatched && checkpoint) {
         try { await forgetCheckout(email, checkpoint.ownerId, orderId); }

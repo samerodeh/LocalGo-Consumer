@@ -48,7 +48,7 @@ export async function requestCart(email: string, request?: CartRequest): Promise
   if (!API_URL) throw new CartApiError('The LocalGo backend is not configured.', true);
   const { token, userId } = await customerToken(email);
   if (request && (request.ownerId !== userId || !/^[a-zA-Z0-9._:-]{1,200}$/.test(request.key)
-      || !((request.method === 'POST' && ['/v1/cart/clear', '/v1/cart/lines'].includes(request.path))
+      || !((request.method === 'POST' && ['/v1/cart/clear', '/v1/cart/lines', '/v1/cart/reprice'].includes(request.path))
         || (['PATCH', 'DELETE'].includes(request.method) && /^\/v1\/cart\/lines\/[a-zA-Z0-9_%.-]+$/.test(request.path) && !request.path.includes('..'))))) {
     throw new CartApiError('This pending request does not belong to the active account or cart API.', false);
   }

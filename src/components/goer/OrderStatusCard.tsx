@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { radius } from '../../theme/theme';
 import { useTheme, type ThemePalette } from '../../theme/ThemeContext';
 import { etaWindow } from '../../store/useOrderTracking';
@@ -15,7 +15,7 @@ export function OrderStatusCard({ info }: { info: OrderStatusInfo }) {
     <View style={styles.card}>
       <View style={styles.headerRow}>
         <View style={[styles.iconWrap, info.driverAccepted && { backgroundColor: colors.orange }]}>
-          <Ionicons
+          <Icon
             name={info.driverAccepted ? 'bicycle' : 'receipt'}
             size={16}
             color={info.driverAccepted ? '#FFFFFF' : colors.orange}
@@ -33,7 +33,7 @@ export function OrderStatusCard({ info }: { info: OrderStatusInfo }) {
       </View>
       {eta ? (
         <View style={styles.etaRow}>
-          <Ionicons name="time-outline" size={13} color={colors.textLight} />
+          <Icon name="time-outline" size={13} color={colors.textLight} />
           <Text style={styles.etaText}>
             Arriving in about {eta.min}–{eta.max} min
           </Text>

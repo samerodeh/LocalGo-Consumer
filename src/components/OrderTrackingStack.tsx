@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './ui/Icon';
+import type { IoniconName } from '../types';
 import { useRouter } from 'expo-router';
 import { elevation, radius, space } from '../theme/theme';
 import { GradientButton } from './GradientButton';
@@ -15,7 +16,7 @@ import {
 /** The customer-visible milestones of a delivery, in order. Each one is also a
  *  push notification, so this timeline is the visual form of the same sequence
  *  the customer gets on their lock screen. */
-const STEPS: { key: DeliveryStatus; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+const STEPS: { key: DeliveryStatus; label: string; icon: IoniconName }[] = [
   { key: 'accepted', label: 'Accepted', icon: 'restaurant' },
   { key: 'picked_up', label: 'Picked up', icon: 'bicycle' },
   { key: 'nearby', label: 'Nearby', icon: 'navigate' },
@@ -80,7 +81,7 @@ export function OrderTrackingStack({
                 accessibilityRole="button"
                 accessibilityLabel="Hide tracking card"
               >
-                <Ionicons name="close" size={18} color={colors.textLight} />
+                <Icon name="close" size={18} color={colors.textLight} />
               </Pressable>
             </View>
 
@@ -115,7 +116,7 @@ export function OrderTrackingStack({
                           active && styles.nodeActive,
                         ]}
                       >
-                        <Ionicons
+                        <Icon
                           name={step.icon}
                           size={13}
                           color={done ? colors.onAccent : colors.gray400}

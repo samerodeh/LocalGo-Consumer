@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
@@ -100,9 +100,10 @@ export default function SignUpScreen() {
               onChangeText={onChange(setConfirmPassword)}
               autoComplete="new-password"
             />
+            {!errorMessage ? <Text style={styles.hint}>At least 8 characters, with a capital letter and a number.</Text> : null}
             {errorMessage ? (
               <View style={styles.errorBanner}>
-                <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                <Icon name="alert-circle" size={18} color={colors.danger} />
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
@@ -119,7 +120,10 @@ export default function SignUpScreen() {
                 password,
                 confirmPassword,
               });
-              if (created) router.replace('/(auth)/login');
+              // Signed in already: the auth gate opens Home by itself.
+              if (created && !useAuthStore.getState().isLoggedIn) {
+                router.replace({ pathname: '/(auth)/login', params: { email: email.trim() } });
+              }
             }}
             style={styles.cta}
           />
@@ -148,6 +152,7 @@ const makeStyles = (colors: ThemePalette) =>
     header: { paddingTop: space.xl, paddingBottom: space.xxl },
     subtitle: { color: colors.textLight, fontSize: 16, marginTop: space.sm },
     fields: { gap: space.md },
+    hint: { fontSize: 13, color: colors.textLight },
     nameRow: { flexDirection: 'row', gap: space.md },
     errorBanner: {
       flexDirection: 'row',

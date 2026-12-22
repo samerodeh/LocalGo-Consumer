@@ -57,6 +57,16 @@ export async function registerForPushNotifications(): Promise<void> {
   }
 }
 
+export type PushStatus = 'on' | 'off' | 'blocked' | 'unsupported';
+
+/** Whether this phone will show order updates, for the Notifications screen. */
+export async function notificationStatus(): Promise<PushStatus> {
+  if (Platform.OS === 'web' || !Device.isDevice) return 'unsupported';
+  const permission = await Notifications.getPermissionsAsync();
+  if (permission.status === 'granted') return 'on';
+  return permission.canAskAgain ? 'off' : 'blocked';
+}
+
 /** Fires when the user taps a notification (app backgrounded or killed).
  *  Returns an unsubscribe function. */
 export function onNotificationTapped(handler: (data: Record<string, unknown>) => void): () => void {

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { radius, space, tintKeys } from '../../src/theme/theme';
+import { elevation, radius, space, tintKeys } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
 import { useAuthStore } from '../../src/store/authStore';
@@ -13,33 +13,25 @@ import { OrderTrackingStack } from '../../src/components/OrderTrackingStack';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
+import { Icon } from '../../src/components/ui/Icon';
 import { SectionHeader } from '../../src/components/ui/SectionHeader';
 import { PressableScale } from '../../src/components/ui/PressableScale';
 import { CategoryRail } from '../../src/components/home/CategoryRail';
 import { DishCard } from '../../src/components/home/DishCard';
 import { RestaurantCard } from '../../src/components/home/RestaurantCard';
 import { FeaturedBanner } from '../../src/components/home/FeaturedBanner';
-import { merchantListing, publishedMerchants } from '../../src/lib/merchants';
+import { knownMerchants, merchantListing, publishedMerchants, restoreMerchants } from '../../src/lib/merchants';
 import { refreshLiveMenu } from '../../src/lib/catalog';
 import { serverCartEnabled } from '../../src/lib/serverCart';
 import type { Restaurant } from '../../src/types';
 import { reviewSummaries, type ReviewSummary } from '../../src/lib/reviews';
 import {
-  categoryTiles,
-  quickPicks,
-  searchDishes,
-  searchRestaurants,
-  sortRestaurants,
-  type SortKey,
+  categoryTiles, quickPicks, searchDishes, searchRestaurants, sortRestaurants, underPrice, type DishPick,
 } from '../../src/components/home/discovery';
-// Goer chatbot disabled for now.
-// import { GoerFab } from '../../src/components/goer/GoerFab';
 
-const SORTS: { key: SortKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'recommended', label: 'Recommended', icon: 'sparkles-outline' },
-  { key: 'fastest', label: 'Fastest', icon: 'flash-outline' },
-  { key: 'rating', label: 'Top rated', icon: 'star-outline' },
-];
+/** Filters only earn their space once there is something to filter. */
+const FILTERS_FROM = 4;
+const VALUE_PRICE = 8;
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -47,90 +39,89 @@ export default function HomeScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [searchText, setSearchText] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortKey>('recommended');
   const [openOnly, setOpenOnly] = useState(false);
-  const [localOnly, setLocalOnly] = useState(false);
-  const [merchantType, setMerchantType] = useState<'all' | 'restaurant' | 'grocery' | 'retail'>('all');
-  const [maxEta, setMaxEta] = useState<30 | 45 | null>(null);
-  const [maxFee, setMaxFee] = useState<0 | 300 | 500 | null>(null);
+  const [quickOnly, setQuickOnly] = useState(false);
+  const [freeOnly, setFreeOnly] = useState(false);
   const [ratings, setRatings] = useState<Record<string, ReviewSummary>>({});
-  const [directory, setDirectory] = useState<Restaurant[]>([]);
-  const [directoryLoading, setDirectoryLoading] = useState(true);
-  const [directoryError, setDirectoryError] = useState<string | null>(null);
+  // Opens on the last known restaurants; the server's answer replaces them.
+  const [directory, setDirectory] = useState<Restaurant[]>(() => knownMerchants().map(merchantListing));
+  const [offline, setOffline] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [menuRevision, setMenuRevision] = useState(0);
   const user = useAuthStore((s) => s.currentUser);
   const defaultAddress = useAddressStore((s) => s.defaultAddress);
+  const addressesReady = useAddressStore((s) => s.isHydrated);
   const { orders: activeOrders, dismiss } = useOrderTracking();
 
   const loadDirectory = useCallback(async () => {
-    setDirectoryLoading(true);
     try {
       const profiles = await publishedMerchants();
-      if (serverCartEnabled) await refreshLiveMenu();
       setDirectory(profiles.map(merchantListing));
-      setMenuRevision((value) => value + 1);
-      setDirectoryError(null);
-    } catch (cause) {
-      setDirectory([]);
-      setDirectoryError(cause instanceof Error ? cause.message : 'Could not load merchants.');
-    } finally { setDirectoryLoading(false); }
+      setOffline(false);
+      if (serverCartEnabled) {
+        await refreshLiveMenu().catch(() => {});
+        setMenuRevision((value) => value + 1);
+      }
+    } catch {
+      setOffline(true);
+    }
+    await reviewSummaries()
+      .then((rows) => setRatings(Object.fromEntries(rows.map((row) => [row.merchant_id, row]))))
+      .catch(() => {});
   }, []);
-
-  useEffect(() => { void loadDirectory(); }, [loadDirectory]);
 
   useEffect(() => {
-    let active = true;
-    void reviewSummaries().then((rows) => {
-      if (active) setRatings(Object.fromEntries(rows.map((row) => [row.merchant_id, row])));
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+    void restoreMerchants().then((rows) => setDirectory(rows.map(merchantListing))).then(loadDirectory);
+  }, [loadDirectory]);
 
-  const listedRestaurants = useMemo(() => directory.map((restaurant) => ({
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadDirectory();
+    setRefreshing(false);
+  };
+
+  const listed = useMemo(() => directory.map((restaurant) => ({
     ...restaurant,
     rating: ratings[restaurant.id]?.average_rating ?? null,
     reviewCount: ratings[restaurant.id]?.review_count ?? 0,
   })), [directory, ratings, menuRevision]);
 
-  const tiles = useMemo(() => categoryTiles(listedRestaurants), [listedRestaurants]);
-  // Spotlight the quickest kitchen that's taking orders.
-  const spotlight = useMemo(
-    () =>
-      sortRestaurants(
-        listedRestaurants.filter((r) => r.hasMenu),
-        'fastest',
-      )[0],
-    [listedRestaurants],
-  );
-  const picks = useMemo(() => quickPicks(10, listedRestaurants), [listedRestaurants]);
+  const tiles = useMemo(() => categoryTiles(listed), [listed]);
+  const spotlight = useMemo(() => sortRestaurants(listed.filter((r) => r.hasMenu), 'fastest')[0], [listed]);
+  const picks = useMemo(() => quickPicks(10, listed), [listed]);
+  const value = useMemo(() => underPrice(VALUE_PRICE, 10, listed, picks), [listed, picks]);
+  const single = listed.length === 1 ? listed[0] : null;
+  const showFilters = listed.length >= FILTERS_FROM;
 
-  // A typed search wins over a selected category; either one switches Home into results mode.
   const query = searchText.trim() || category || '';
-  const searching = query.length > 0 || openOnly || localOnly || merchantType !== 'all'
-    || maxEta !== null || maxFee !== null;
-  const filteredDirectory = useMemo(() => listedRestaurants.filter((merchant) =>
+  const searching = query.length > 0 || openOnly || quickOnly || freeOnly;
+  const filtered = useMemo(() => listed.filter((merchant) =>
     (!openOnly || merchant.isOpen) &&
-    (!localOnly || merchant.localBusinessOptIn) &&
-    (merchantType === 'all' || merchant.merchantType === merchantType) &&
-    (maxEta === null || (merchant.deliveryEtaMinutes != null && merchant.deliveryEtaMinutes <= maxEta)) &&
-    (maxFee === null || (merchant.deliveryFeeCents != null && merchant.deliveryFeeCents <= maxFee))
-  ), [listedRestaurants, openOnly, localOnly, merchantType, maxEta, maxFee]);
-  const restaurantResults = useMemo(
-    () => sortRestaurants(searchRestaurants(query, filteredDirectory), sort),
-    [query, sort, filteredDirectory],
-  );
-  const dishResults = useMemo(() => query ? searchDishes(query, 12, filteredDirectory) : [], [query, filteredDirectory]);
+    (!quickOnly || (merchant.deliveryEtaMinutes != null && merchant.deliveryEtaMinutes <= 30)) &&
+    (!freeOnly || merchant.deliveryFeeCents === 0)), [listed, openOnly, quickOnly, freeOnly]);
+  const restaurantResults = useMemo(() => searchRestaurants(query, filtered), [query, filtered]);
+  const dishResults = useMemo(() => (query ? searchDishes(query, 24, filtered) : []), [query, filtered]);
   const clearDiscovery = () => {
-    setSearchText(''); setCategory(null); setOpenOnly(false); setLocalOnly(false);
-    setMerchantType('all'); setMaxEta(null); setMaxFee(null);
+    setSearchText(''); setCategory(null); setOpenOnly(false); setQuickOnly(false); setFreeOnly(false);
   };
 
-  const openRestaurant = (id: string) => {
-    const listing = listedRestaurants.find((merchant) => merchant.id === id);
-    if (listing?.hasMenu) router.push(`/restaurant/${id}`);
-    else router.push(`/merchant/${id}`);
+  const openRestaurant = (id: string, params: { item?: string; category?: string } = {}) => {
+    const listing = listed.find((merchant) => merchant.id === id);
+    if (listing?.hasMenu) router.push({ pathname: '/restaurant/[id]', params: { id, ...params } });
+    else router.push({ pathname: '/merchant/[id]', params: { id } });
   };
+  const openDish = (pick: DishPick) => openRestaurant(pick.restaurant.id, { item: pick.item.id });
   const greeting = user?.firstName ? `Hungry, ${user.firstName}?` : 'What are you craving?';
+  const needsAddress = addressesReady && !defaultAddress;
+
+  const shelf = (title: string, subtitle: string, list: DishPick[]) => list.length > 0 ? (
+    <Animated.View entering={FadeInDown.duration(260).delay(80)}>
+      <SectionHeader title={title} subtitle={subtitle} style={styles.section} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+        {list.map((pick) => <DishCard key={pick.item.id} pick={pick} onPress={() => openDish(pick)} />)}
+      </ScrollView>
+    </Animated.View>
+  ) : null;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -138,232 +129,145 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.orange} colors={[colors.orange]} />}
       >
-        {/* Address + account */}
         <View style={styles.topRow}>
           <PressableScale
             onPress={() => router.push('/address')}
             accessibilityRole="button"
-            accessibilityLabel={
-              defaultAddress
-                ? `Delivering to ${addressDisplayName(defaultAddress)}. Change address`
-                : 'Set your delivery address'
-            }
+            accessibilityLabel={defaultAddress
+              ? `Delivering to ${addressDisplayName(defaultAddress)}. Change address`
+              : 'Set your delivery address'}
             style={styles.addressBtn}
           >
-            <View style={[styles.pinBadge, { backgroundColor: colors.orangeTint }]}>
-              <Ionicons name="location" size={16} color={colors.orange} />
-            </View>
-            <View style={{ flexShrink: 1 }}>
-              <Text style={styles.addressHint}>
-                {defaultAddress ? 'Delivering to' : 'Where should we deliver?'}
+            <Text style={styles.addressHint}>Deliver to</Text>
+            <View style={styles.addressRow}>
+              <Text style={styles.addressText} numberOfLines={1}>
+                {defaultAddress ? addressDisplayName(defaultAddress) : 'Add your address'}
               </Text>
-              <View style={styles.addressRow}>
-                <Text style={styles.addressText} numberOfLines={1}>
-                  {defaultAddress ? addressDisplayName(defaultAddress) : 'Add an address'}
-                </Text>
-                <Ionicons name="chevron-down" size={15} color={colors.navy} />
-              </View>
+              <Icon name="chevron-down" size={18} color={colors.navy} />
             </View>
           </PressableScale>
-          <Pressable
-            onPress={() => router.push('/(tabs)/settings')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Account"
-          >
+          <PressableScale onPress={() => router.push('/(tabs)/settings')} hitSlop={8}
+            accessibilityRole="button" accessibilityLabel="Account">
             <Avatar firstName={user?.firstName} lastName={user?.lastName} size={42} />
-          </Pressable>
+          </PressableScale>
         </View>
 
-        <DisplayText size={40} weight="black" style={styles.greeting}>
-          {greeting}
-        </DisplayText>
+        <DisplayText size={40} weight="black" style={styles.greeting}>{greeting}</DisplayText>
 
-        {directoryLoading ? <ActivityIndicator color={colors.orange} style={{ marginTop: space.lg }} /> : null}
-        {directoryError ? <View style={{ paddingHorizontal: space.lg, gap: space.sm }}>
-          <Text style={{ color: colors.danger }}>{directoryError}</Text>
-          <Pressable accessibilityRole="button" onPress={() => void loadDirectory()}>
-            <Text style={{ color: colors.orange, fontWeight: '700' }}>Retry directory</Text>
-          </Pressable>
-        </View> : null}
-
-        {/* Search */}
         <View style={styles.searchBar}>
-          <Ionicons name="search" size={19} color={colors.navy} />
+          <Icon name="search" size={19} color={colors.navy} />
           <TextInput
-            placeholder="Search dishes or restaurants"
+            placeholder={single ? `Search ${single.name}'s menu` : 'Search dishes or restaurants'}
             placeholderTextColor={colors.textLight}
             value={searchText}
-            onChangeText={(t) => {
-              setSearchText(t);
-              if (t) setCategory(null);
-            }}
+            onChangeText={(t) => { setSearchText(t); if (t) setCategory(null); }}
             style={styles.searchInput}
             returnKeyType="search"
             autoCorrect={false}
             accessibilityLabel="Search dishes or restaurants"
           />
           {searchText ? (
-            <Pressable
-              onPress={() => setSearchText('')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-            >
-              <Ionicons name="close-circle" size={19} color={colors.gray400} />
+            <Pressable onPress={() => setSearchText('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+              <Icon name="close" size={18} color={colors.textLight} />
             </Pressable>
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Chip label="Open now" icon="time-outline" active={openOnly} onPress={() => setOpenOnly((value) => !value)} />
-          <Chip label="Support local" icon="heart-outline" active={localOnly} onPress={() => setLocalOnly((value) => !value)} />
-          {(['all', 'restaurant', 'grocery', 'retail'] as const).map((type) =>
-            <Chip key={type} label={{ all: 'All types', restaurant: 'Restaurants', grocery: 'Groceries', retail: 'Shops' }[type]}
-              active={merchantType === type} onPress={() => setMerchantType(type)} />)}
-          <Chip label="30 min or less" icon="flash-outline" active={maxEta === 30}
-            onPress={() => setMaxEta((value) => value === 30 ? null : 30)} />
-          <Chip label="45 min or less" icon="time-outline" active={maxEta === 45}
-            onPress={() => setMaxEta((value) => value === 45 ? null : 45)} />
-          <Chip label="Free delivery" icon="pricetag-outline" active={maxFee === 0}
-            onPress={() => setMaxFee((value) => value === 0 ? null : 0)} />
-          <Chip label="$3 delivery or less" icon="pricetag-outline" active={maxFee === 300}
-            onPress={() => setMaxFee((value) => value === 300 ? null : 300)} />
-        </ScrollView>
+        {needsAddress && !searching ? (
+          <Animated.View entering={FadeInDown.duration(260)} style={styles.locateCard}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.locateTitle}>Where should we deliver?</Text>
+              <Text style={styles.locateBody}>We'll find your street address for you.</Text>
+            </View>
+            <PressableScale
+              onPress={() => router.push({ pathname: '/address', params: { add: '1', locate: '1' } })}
+              accessibilityRole="button"
+              accessibilityLabel="Use my current location"
+              style={styles.locateButton}
+            >
+              <Icon name="navigate" size={15} color={colors.offWhite} />
+              <Text style={styles.locateButtonText}>Use my location</Text>
+            </PressableScale>
+          </Animated.View>
+        ) : null}
 
-        {/* Categories */}
+        {offline && !searching ? (
+          <Pressable onPress={() => void loadDirectory()} accessibilityRole="button" style={styles.offline}>
+            <Text style={styles.offlineText}>Showing saved restaurants while we reconnect. Tap to retry.</Text>
+          </Pressable>
+        ) : null}
+
+        {showFilters ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            <Chip label="Open now" active={openOnly} onPress={() => setOpenOnly((v) => !v)} />
+            <Chip label="30 min or less" active={quickOnly} onPress={() => setQuickOnly((v) => !v)} />
+            <Chip label="Free delivery" active={freeOnly} onPress={() => setFreeOnly((v) => !v)} />
+          </ScrollView>
+        ) : null}
+
         <View style={{ marginTop: space.xl }}>
           <CategoryRail
             tiles={tiles}
             active={category}
             onSelect={(label) => {
+              // With one restaurant a category is a place in its menu, not a filter.
+              if (single && label) { openRestaurant(single.id, { category: label }); return; }
               setCategory(label);
               setSearchText('');
             }}
           />
         </View>
 
-        {!searching && spotlight ? (
-          <View style={{ marginTop: space.xxl }}>
-            <FeaturedBanner restaurant={spotlight} onPress={() => openRestaurant(spotlight.id)} />
-          </View>
-        ) : null}
-
-        {/* Live tracking for every in-flight order — each with its own driver chat. */}
         <OrderTrackingStack orders={activeOrders} onDismiss={dismiss} />
-
-        {!directoryLoading && !directoryError && listedRestaurants.length === 0 ? (
-          <EmptyState icon="storefront-outline" title="No merchants are available"
-            body="Check back soon for LocalGO merchants in Montreal." />
-        ) : null}
 
         {searching ? (
           <>
             <SectionHeader
-              title={query ? `Results for “${query}”` : 'Filtered businesses'}
-              subtitle={`${dishResults.length} dish${dishResults.length === 1 ? '' : 'es'} and ${restaurantResults.length} business${restaurantResults.length === 1 ? '' : 'es'}`}
+              title={query ? `Results for \u201C${query}\u201D` : 'Filtered restaurants'}
               actionLabel="Clear"
               onAction={clearDiscovery}
               style={styles.section}
             />
             {dishResults.length === 0 && restaurantResults.length === 0 ? (
               <View style={{ paddingTop: space.xxl }}>
-                <EmptyState
-                  icon="search"
-                  title="No matches"
-                  body={query ? `Nothing on LocalGO matches “${query}”. Try another dish or change the filters.` : 'No businesses match these filters right now.'}
-                  actionLabel="Clear search"
-                  onAction={clearDiscovery}
-                />
+                <EmptyState icon="search" title="No matches"
+                  body={query ? `Nothing matches \u201C${query}\u201D. Try a dish name, like shawarma.` : 'No restaurants match these filters right now.'}
+                  actionLabel="Clear search" onAction={clearDiscovery} />
               </View>
             ) : null}
-            {dishResults.length > 0 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.shelf}
-              >
-                {dishResults.map((pick) => (
-                  <DishCard
-                    key={pick.item.id}
-                    pick={pick}
-                    onPress={() => openRestaurant(pick.restaurant.id)}
-                  />
-                ))}
-              </ScrollView>
-            ) : null}
-          </>
-        ) : picks.length > 0 ? (
-          <>
-            <SectionHeader
-              title="Quick picks"
-              subtitle="A taste of every menu"
-              style={styles.section}
-            />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.shelf}
-            >
-              {picks.map((pick) => (
-                <DishCard
-                  key={pick.item.id}
-                  pick={pick}
-                  onPress={() => openRestaurant(pick.restaurant.id)}
-                />
-              ))}
-            </ScrollView>
-          </>
-        ) : null}
-
-        {!searching && listedRestaurants.some((merchant) => merchant.localBusinessOptIn) ? (
-          <>
-            <SectionHeader title="Support local businesses" style={styles.section} />
-            <View style={styles.cardList}>
-              {listedRestaurants.filter((merchant) => merchant.localBusinessOptIn).map((merchant, index) => (
-                <RestaurantCard key={merchant.id} restaurant={merchant}
-                  tint={tintKeys[index % tintKeys.length]} onPress={() => openRestaurant(merchant.id)} />
+            <View style={styles.grid}>
+              {dishResults.map((pick) => (
+                <View key={pick.item.id} style={styles.gridCell}>
+                  <DishCard pick={pick} onPress={() => openDish(pick)} width="100%" />
+                </View>
               ))}
             </View>
           </>
-        ) : null}
-
-        {restaurantResults.length > 0 ? (
+        ) : (
           <>
-            <SectionHeader
-              title={searching ? 'Businesses' : 'All businesses'}
-              style={styles.section}
-            />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chips}
-            >
-              {SORTS.filter((s) => s.key !== 'rating' || listedRestaurants.some((r) => r.rating != null)).map((s) => (
-                <Chip
-                  key={s.key}
-                  label={s.label}
-                  icon={s.icon}
-                  active={sort === s.key}
-                  onPress={() => setSort(s.key)}
-                />
-              ))}
-            </ScrollView>
+            {spotlight ? (
+              <Animated.View entering={FadeInDown.duration(260)} style={{ marginTop: space.xxl }}>
+                <FeaturedBanner restaurant={spotlight} onPress={() => openRestaurant(spotlight.id)} />
+              </Animated.View>
+            ) : null}
+            {shelf('Popular dishes', 'One from every part of the menu', picks)}
+            {shelf(`Under $${VALUE_PRICE}`, 'Quick bites and sides', value)}
+          </>
+        )}
+
+        {restaurantResults.length > 0 && !single ? (
+          <>
+            <SectionHeader title={searching ? 'Restaurants' : 'All restaurants'} style={styles.section} />
             <View style={styles.cardList}>
               {restaurantResults.map((r, i) => (
-                <RestaurantCard
-                  key={r.id}
-                  restaurant={r}
-                  tint={tintKeys[i % tintKeys.length]}
-                  onPress={() => openRestaurant(r.id)}
-                />
+                <RestaurantCard key={r.id} restaurant={r} tint={tintKeys[i % tintKeys.length]} onPress={() => openRestaurant(r.id)} />
               ))}
             </View>
           </>
         ) : null}
       </ScrollView>
-      {/* <GoerFab /> */}
     </SafeAreaView>
   );
 }
@@ -380,17 +284,10 @@ const makeStyles = (colors: ThemePalette) =>
       paddingTop: space.sm,
       gap: space.md,
     },
-    addressBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
-    pinBadge: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
+    addressBtn: { flexShrink: 1, gap: 1 },
     addressHint: { fontSize: 12, color: colors.textLight, fontWeight: '500' },
     addressRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    addressText: { color: colors.navy, fontSize: 16, fontWeight: '800', maxWidth: 230 },
+    addressText: { color: colors.navy, fontSize: 16, fontWeight: '800', maxWidth: 260, flexShrink: 1 },
     greeting: { paddingHorizontal: space.lg, marginTop: space.xl },
     searchBar: {
       flexDirection: 'row',
@@ -413,6 +310,22 @@ const makeStyles = (colors: ThemePalette) =>
     },
     section: { marginTop: space.xxxl, marginBottom: space.md },
     shelf: { paddingHorizontal: space.lg, gap: space.md },
-    chips: { paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.lg },
+    chips: { paddingHorizontal: space.lg, gap: space.sm, paddingTop: space.md },
+    locateCard: {
+      flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md,
+      marginHorizontal: space.lg, marginTop: space.lg, padding: space.lg,
+      borderRadius: radius.xl, backgroundColor: colors.white, ...elevation('card', colors.shadow),
+    },
+    locateTitle: { fontSize: 16, fontWeight: '800', color: colors.navy },
+    locateBody: { fontSize: 13, lineHeight: 18, color: colors.textLight },
+    locateButton: {
+      flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 42, paddingHorizontal: space.lg,
+      borderRadius: radius.pill, backgroundColor: colors.navy,
+    },
+    locateButtonText: { fontSize: 14, fontWeight: '700', color: colors.offWhite },
+    offline: { marginHorizontal: space.lg, marginTop: space.md },
+    offlineText: { fontSize: 13, color: colors.textLight },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.sm + 2 },
+    gridCell: { width: '50%', padding: 6, paddingBottom: space.md },
     cardList: { paddingHorizontal: space.lg, gap: space.lg },
   });

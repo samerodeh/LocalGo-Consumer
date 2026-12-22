@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accentGradient } from '../../theme/theme';
@@ -73,7 +73,7 @@ export function GoerFab({ bottomOffset = 0 }: Props) {
           end={{ x: 1, y: 1 }}
           style={styles.button}
         >
-          <Ionicons name="chatbubble-ellipses" size={26} color="#FFFFFF" />
+          <Icon name="chatbubble-ellipses" size={26} color="#FFFFFF" />
         </LinearGradient>
         {unread > 0 ? (
           <View style={styles.badge}>

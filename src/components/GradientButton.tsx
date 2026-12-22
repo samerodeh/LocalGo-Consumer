@@ -7,7 +7,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './ui/Icon';
 import { accentGradient, radius } from '../theme/theme';
 import { useTheme } from '../theme/ThemeContext';
 import type { IoniconName } from '../types';
@@ -62,7 +62,7 @@ export function GradientButton({
         ) : (
           <>
             <View style={styles.row}>
-              {icon ? <Ionicons name={icon} size={18} color={colors.onAccent} /> : null}
+              {icon ? <Icon name={icon} size={18} color={colors.onAccent} /> : null}
               <Text style={[styles.label, { color: colors.onAccent }]}>{title}</Text>
             </View>
             {trailing ? (

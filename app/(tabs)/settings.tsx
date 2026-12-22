@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
+import type { IoniconName } from '../../src/types';
 import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
@@ -24,6 +25,8 @@ import { deleteAccount } from '../../src/lib/account';
 import { supportStaffRole } from '../../src/lib/support';
 import { myMerchants } from '../../src/lib/merchants';
 
+const PRIVACY_URL = 'https://localgo.vercel.app/privacy';
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { colors, isDark, toggle } = useTheme();
@@ -33,6 +36,7 @@ export default function SettingsScreen() {
   const [signOutVisible, setSignOutVisible] = useState(false);
   const [deleteVisible, setDeleteVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [staffRole, setStaffRole] = useState<'support' | 'admin' | null>(null);
   const [hasMerchant, setHasMerchant] = useState(false);
 
@@ -56,11 +60,12 @@ export default function SettingsScreen() {
   const confirmDelete = async () => {
     setDeleteVisible(false);
     setDeleting(true);
+    setDeleteError(null);
     const result = await deleteAccount(user?.email ?? null);
     setDeleting(false);
 
     if (!result.ok) {
-      Alert.alert('Could not delete account', result.error);
+      setDeleteError(result.error);
       return;
     }
     // Signing out last: the auth gate swaps to the login screen, unmounting
@@ -82,7 +87,9 @@ export default function SettingsScreen() {
             </DisplayText>
             <Text style={styles.profileEmail}>{user?.email ?? ''}</Text>
           </View>
-          <Avatar firstName={user?.firstName} lastName={user?.lastName} size={64} />
+          <PressableScale onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Edit your details">
+            <Avatar firstName={user?.firstName} lastName={user?.lastName} size={64} />
+          </PressableScale>
         </View>
 
         {/* Shortcuts, Uber-style */}
@@ -112,40 +119,17 @@ export default function SettingsScreen() {
 
         {/* Account */}
         <Section title="Account" styles={styles}>
-          <SettingsRow
-            icon="receipt-outline"
-            label="Your orders"
-            onPress={() => router.push('/(tabs)/orders')}
-            styles={styles}
-            colors={colors}
-          />
-          <SettingsRow
-            icon="notifications-outline"
-            label="Notifications"
-            styles={styles}
-            colors={colors}
-          />
-          <SettingsRow
-            icon="card-outline"
-            label="Payment methods"
-            onPress={() => router.push('/payment')}
-            styles={styles}
-            colors={colors}
-          />
-          <SettingsRow
-            icon="location-outline"
-            label="Delivery addresses"
-            onPress={() => router.push('/address')}
-            styles={styles}
-            colors={colors}
-            last
-          />
+          <SettingsRow icon="person-outline" label="Your details" onPress={() => router.push('/profile')} styles={styles} colors={colors} />
+          <SettingsRow icon="notifications-outline" label="Notifications" onPress={() => router.push('/notifications')} styles={styles} colors={colors} />
+          <SettingsRow icon="lock-closed-outline" label="Change password" onPress={() => router.push('/reset-password')} styles={styles} colors={colors} last />
         </Section>
 
         {/* Help */}
         <Section title="Help" styles={styles}>
           <SettingsRow icon="help-circle-outline" label="Help & support"
-            onPress={() => router.push('/support')} styles={styles} colors={colors} last={!staffRole} />
+            onPress={() => router.push('/support')} styles={styles} colors={colors} />
+          <SettingsRow icon="document-text-outline" label="Privacy policy"
+            onPress={() => void Linking.openURL(PRIVACY_URL)} styles={styles} colors={colors} last={!staffRole} />
           {staffRole ? <SettingsRow icon="shield-checkmark-outline" label="Support desk"
             onPress={() => router.push('/support-desk')} styles={styles} colors={colors} last={staffRole !== 'admin'} /> : null}
           {staffRole === 'admin' ? <SettingsRow icon="chatbox-ellipses-outline" label="Review moderation"
@@ -166,7 +150,7 @@ export default function SettingsScreen() {
           <View style={[styles.settingsRow, styles.lastRow]}>
             <View style={styles.rowLeft}>
               <View style={styles.rowIcon}>
-                <Ionicons name={isDark ? 'moon' : 'moon-outline'} size={18} color={colors.navy} />
+                <Icon name={isDark ? 'moon' : 'moon-outline'} size={18} color={colors.navy} />
               </View>
               <Text style={styles.rowLabel}>Dark mode</Text>
             </View>
@@ -184,7 +168,7 @@ export default function SettingsScreen() {
           <View style={[styles.settingsRow, styles.lastRow]}>
             <View style={styles.rowLeft}>
               <View style={styles.rowIcon}>
-                <Ionicons name="information-circle-outline" size={18} color={colors.navy} />
+                <Icon name="information-circle-outline" size={18} color={colors.navy} />
               </View>
               <Text style={styles.rowLabel}>Version</Text>
             </View>
@@ -197,7 +181,7 @@ export default function SettingsScreen() {
           onPress={() => setSignOutVisible(true)}
           accessibilityRole="button"
         >
-          <Ionicons name="log-out-outline" size={19} color={colors.navy} />
+          <Icon name="log-out-outline" size={19} color={colors.navy} />
           <Text style={styles.signOutText}>Sign Out</Text>
         </PressableScale>
 
@@ -212,6 +196,7 @@ export default function SettingsScreen() {
             <Text style={styles.deleteAccountText}>Delete Account</Text>
           )}
         </Pressable>
+        {deleteError ? <Text style={styles.deleteError} accessibilityLiveRegion="polite">{deleteError}</Text> : null}
       </ScrollView>
 
       <ConfirmModal
@@ -231,7 +216,7 @@ export default function SettingsScreen() {
         visible={deleteVisible}
         title="Delete your account?"
         message={
-          'This permanently deletes your account, saved addresses, and payment cards. ' +
+          'This permanently deletes your account and saved addresses. ' +
           'Past orders are kept as business records but no longer linked to you. ' +
           "This can't be undone."
         }
@@ -270,7 +255,7 @@ function Tile({
   styles,
   colors,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IoniconName;
   label: string;
   onPress: () => void;
   styles: ReturnType<typeof makeStyles>;
@@ -278,7 +263,7 @@ function Tile({
 }) {
   return (
     <PressableScale style={styles.tile} onPress={onPress} accessibilityRole="button">
-      <Ionicons name={icon} size={24} color={colors.orange} />
+      <Icon name={icon} size={22} color={colors.navy} />
       <Text style={styles.tileLabel}>{label}</Text>
     </PressableScale>
   );
@@ -292,7 +277,7 @@ function SettingsRow({
   colors,
   last = false,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IoniconName;
   label: string;
   onPress?: () => void;
   styles: ReturnType<typeof makeStyles>;
@@ -300,7 +285,8 @@ function SettingsRow({
   last?: boolean;
 }) {
   return (
-    <Pressable
+    <PressableScale
+      pressedScale={0.985}
       style={[styles.settingsRow, last && styles.lastRow]}
       onPress={onPress}
       disabled={!onPress}
@@ -308,12 +294,12 @@ function SettingsRow({
     >
       <View style={styles.rowLeft}>
         <View style={styles.rowIcon}>
-          <Ionicons name={icon} size={18} color={colors.navy} />
+          <Icon name={icon} size={18} color={colors.navy} />
         </View>
         <Text style={styles.rowLabel}>{label}</Text>
       </View>
-      {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.gray400} /> : null}
-    </Pressable>
+      {onPress ? <Icon name="chevron-forward" size={18} color={colors.gray400} /> : null}
+    </PressableScale>
   );
 }
 
@@ -378,6 +364,7 @@ const makeStyles = (colors: ThemePalette) =>
       minHeight: 48,
       justifyContent: 'center',
     },
+    deleteError: { color: colors.danger, fontSize: 14, lineHeight: 20, textAlign: 'center' },
     deleteAccountText: {
       color: colors.danger,
       fontSize: 14,

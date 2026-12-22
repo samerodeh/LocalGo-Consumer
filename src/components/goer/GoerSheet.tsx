@@ -11,7 +11,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accentGradient, radius } from '../../theme/theme';
@@ -92,7 +92,7 @@ export function GoerSheet() {
               end={{ x: 1, y: 1 }}
               style={styles.avatar}
             >
-              <Ionicons name="sparkles" size={16} color="#FFFFFF" />
+              <Icon name="sparkles" size={16} color="#FFFFFF" />
             </LinearGradient>
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -100,7 +100,7 @@ export function GoerSheet() {
                   Goer
                 </DisplayText>
                 {mode === 'fallback' ? (
-                  <Ionicons name="cloud-offline-outline" size={14} color={colors.gray400} />
+                  <Icon name="cloud-offline-outline" size={14} color={colors.gray400} />
                 ) : null}
               </View>
               <AgentBadge agent={activeAgent} />
@@ -109,7 +109,7 @@ export function GoerSheet() {
               onPress={() => setShowHistory(value => !value)} disabled={isStreaming || isHistoryLoading}
               hitSlop={8} accessibilityRole="button" accessibilityLabel="Saved conversations"
               style={styles.headerButton}>
-              <Ionicons name="time-outline" size={18} color={colors.textLight} />
+              <Icon name="time-outline" size={18} color={colors.textLight} />
             </Pressable> : null}
             <Pressable
               disabled={blocked}
@@ -119,7 +119,7 @@ export function GoerSheet() {
               accessibilityLabel={authenticatedGoerEnabled ? 'New conversation' : 'Clear conversation'}
               style={styles.headerButton}
             >
-              <Ionicons name={authenticatedGoerEnabled ? 'add-outline' : 'trash-outline'} size={18} color={colors.textLight} />
+              <Icon name={authenticatedGoerEnabled ? 'add-outline' : 'trash-outline'} size={18} color={colors.textLight} />
             </Pressable>
             <Pressable
               onPress={close}
@@ -128,7 +128,7 @@ export function GoerSheet() {
               accessibilityLabel="Close chat"
               style={styles.headerButton}
             >
-              <Ionicons name="close" size={20} color={colors.navy} />
+              <Icon name="close" size={20} color={colors.navy} />
             </Pressable>
           </View>
 
@@ -195,7 +195,7 @@ export function GoerSheet() {
                   (blocked || input.trim().length === 0) && { opacity: 0.4 },
                 ]}
               >
-                <Ionicons name="arrow-up" size={20} color="#FFFFFF" />
+                <Icon name="arrow-up" size={20} color="#FFFFFF" />
               </LinearGradient>
             </Pressable>
           </View>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './ui/Icon';
 import { elevation, radius, space } from '../theme/theme';
 import { useTheme, type ThemePalette } from '../theme/ThemeContext';
 import { RemoteImage } from './RemoteImage';
@@ -37,7 +37,7 @@ export function OrderReceipt({ order }: { order: OrderRecord }) {
           const menuItem = menuItemById(item.menuItemID);
           return (
             <View key={item.id} style={styles.itemRow}>
-              {menuItem ? (
+              {menuItem?.imageURL ? (
                 <RemoteImage
                   urlString={menuItem.imageURL}
                   fallbackIcon={menuItem.icon}
@@ -49,15 +49,16 @@ export function OrderReceipt({ order }: { order: OrderRecord }) {
                 />
               ) : (
                 <View style={[styles.itemImage, styles.itemImageFallback]}>
-                  <Ionicons name="fast-food-outline" size={18} color={colors.gray400} />
+                  <Icon name="fast-food-outline" size={18} color={colors.gray400} />
                 </View>
               )}
               <View style={styles.qtyBadge}>
                 <Text style={styles.qtyText}>{item.quantity}×</Text>
               </View>
-              <Text style={styles.itemName} numberOfLines={2}>
-                {item.name}
-              </Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
+                {item.note ? <Text style={styles.addressMeta}>{item.note}</Text> : null}
+              </View>
               {order.receiptDetailAvailable !== false ?
                 <Text style={styles.itemPrice}>{money(item.lineTotalCents)}</Text> : null}
             </View>
@@ -84,7 +85,7 @@ export function OrderReceipt({ order }: { order: OrderRecord }) {
       {dropoff ? (
         <View style={styles.card}>
           <View style={styles.addressRow}>
-            <Ionicons name="location" size={18} color={colors.orange} />
+            <Icon name="location" size={18} color={colors.orange} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.addressLabel}>Delivering to</Text>
               <Text style={styles.addressValue}>{dropoff}</Text>

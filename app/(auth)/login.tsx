@@ -9,9 +9,9 @@ import {
   View,
   type TextInput,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { accentGradient, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
@@ -25,7 +25,8 @@ export default function LoginScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const [email, setEmail] = useState('');
+  const { email: knownEmail } = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(knownEmail ?? '');
   const [password, setPassword] = useState('');
   const passwordRef = useRef<TextInput>(null);
   const { login, signInWithGoogle, isLoading, errorMessage, clearError, signUpNotice, clearSignUpNotice } =
@@ -55,7 +56,7 @@ export default function LoginScreen() {
               end={{ x: 1, y: 1 }}
               style={styles.mark}
             >
-              <Ionicons name="bag-handle" size={30} color={colors.onAccent} />
+              <Icon name="bag-handle" size={30} color={colors.onAccent} />
             </LinearGradient>
             <DisplayText
               size={60}
@@ -69,7 +70,7 @@ export default function LoginScreen() {
             <Text style={styles.tagline}>Local restaurants, delivered fast.</Text>
             {!isSupabaseConfigured && (
               <View style={styles.demoPill}>
-                <Ionicons name="flask-outline" size={13} color={colors.orangeDark} />
+                <Icon name="flask-outline" size={13} color={colors.orangeDark} />
                 <Text style={styles.demoPillText}>Demo mode with sample data</Text>
               </View>
             )}
@@ -82,7 +83,7 @@ export default function LoginScreen() {
           <View style={styles.fields}>
             {signUpNotice ? (
               <View style={[styles.banner, { backgroundColor: colors.successTint }]}>
-                <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+                <Icon name="checkmark-circle" size={18} color={colors.success} />
                 <Text style={[styles.bannerText, { color: colors.success }]}>{signUpNotice}</Text>
               </View>
             ) : null}
@@ -118,7 +119,7 @@ export default function LoginScreen() {
             />
             {errorMessage ? (
               <View style={[styles.banner, { backgroundColor: colors.dangerTint }]}>
-                <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                <Icon name="alert-circle" size={18} color={colors.danger} />
                 <Text style={[styles.bannerText, { color: colors.danger }]}>{errorMessage}</Text>
               </View>
             ) : null}
@@ -143,7 +144,7 @@ export default function LoginScreen() {
               accessibilityRole="button"
               accessibilityLabel="Continue with Google"
             >
-              <Ionicons name="logo-google" size={22} color={colors.navy} />
+              <Icon name="logo-google" size={22} color={colors.navy} />
               <Text style={styles.socialText}>Continue with Google</Text>
             </Pressable>
           </View>

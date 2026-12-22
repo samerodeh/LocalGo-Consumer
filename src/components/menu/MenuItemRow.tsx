@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
@@ -10,9 +11,13 @@ import { PressableScale } from '../ui/PressableScale';
 interface Props {
   item: MenuItem;
   quantity: number;
-  onAdd: () => void;
-  onRemove: () => void;
-  onOpen: () => void;
+  /** Bowl fillings or a request already chosen for this item. */
+  request?: string;
+  /** False while the row is far below the fold, so its photo waits its turn. */
+  loadPhoto?: boolean;
+  onAdd: (item: MenuItem) => void;
+  onRemove: (item: MenuItem) => void;
+  onOpen: (item: MenuItem) => void;
 }
 
 /**
@@ -20,12 +25,23 @@ interface Props {
  * the stepper riding its bottom corner. Items without a photo keep the stepper
  * in the same column so prices and controls stay aligned down the list.
  */
-export function MenuItemRow({ item, quantity, onAdd, onRemove, onOpen }: Props) {
+export const MenuItemRow = memo(function MenuItemRow({
+  item, quantity, request, loadPhoto = true, onAdd, onRemove, onOpen,
+}: Props) {
   const { colors } = useTheme();
   const inCart = quantity > 0;
+  const stepper = (
+    <QuantityStepper
+      quantity={quantity}
+      onAdd={() => onAdd(item)}
+      onRemove={() => onRemove(item)}
+      itemName={item.name}
+      size="sm"
+    />
+  );
   return (
     <View style={styles.row}>
-      <PressableScale style={styles.text} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
+      <PressableScale style={styles.text} onPress={() => onOpen(item)} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
         <View style={styles.nameRow}>
           {inCart ? (
             <View style={[styles.qtyTag, { backgroundColor: colors.orange }]}>
@@ -42,39 +58,29 @@ export function MenuItemRow({ item, quantity, onAdd, onRemove, onOpen }: Props) 
             {item.itemDescription}
           </Text>
         ) : null}
+        {request ? (
+          <Text style={[styles.request, { color: colors.orangeDark }]} numberOfLines={2}>{request}</Text>
+        ) : null}
       </PressableScale>
 
-      <View style={styles.media}>
-        <PressableScale onPress={onOpen} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
-          <RemoteImage
-            urlString={item.imageURL}
-            fallbackIcon={item.icon}
-            style={styles.photo}
-            borderRadius={radius.lg}
-            iconSize={26}
-            fit={itemFit(item)}
-            inset={10}
-          />
-        </PressableScale>
-        <View
-          style={
-            itemFit(item) === 'contain'
-                ? styles.stepperOnCorner
-                : styles.stepperOnPhoto
-          }
-        >
-          <QuantityStepper
-            quantity={quantity}
-            onAdd={onAdd}
-            onRemove={onRemove}
-            itemName={item.name}
-            size="sm"
-          />
+      {item.imageURL ? (
+        <View style={styles.media}>
+          <PressableScale onPress={() => onOpen(item)} accessibilityRole="button" accessibilityLabel={`View ${item.name} details`}>
+            <RemoteImage
+              urlString={item.imageURL}
+              style={styles.photo}
+              borderRadius={radius.lg}
+              fit={itemFit(item)}
+              inset={10}
+              load={loadPhoto}
+            />
+          </PressableScale>
+          <View style={styles.stepperOnPhoto}>{stepper}</View>
         </View>
-      </View>
+      ) : stepper}
     </View>
   );
-}
+});
 
 const PHOTO = 104;
 
@@ -92,8 +98,8 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1, fontSize: 16, fontWeight: '700', lineHeight: 21 },
   price: { fontSize: 14, fontWeight: '600' },
   desc: { fontSize: 13, lineHeight: 18 },
+  request: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   media: { width: PHOTO, alignItems: 'flex-end', justifyContent: 'center' },
   photo: { width: PHOTO, height: PHOTO },
   stepperOnPhoto: { position: 'absolute', right: 6, bottom: 6 },
-  stepperOnCorner: { position: 'absolute', right: -8, bottom: -8 },
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -10,7 +10,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, space } from '../../src/theme/theme';
@@ -25,12 +25,13 @@ import { MenuItemRow } from '../../src/components/menu/MenuItemRow';
 import { FeaturedItemCard } from '../../src/components/menu/FeaturedItemCard';
 import { ItemDetailSheet } from '../../src/components/menu/ItemDetailSheet';
 import { FloatingCartBar } from '../../src/components/menu/FloatingCartBar';
-import { merchantListing, publishedMerchants, type PublishedMerchant } from '../../src/lib/merchants';
+import { knownMerchants, merchantListing, publishedMerchants, type PublishedMerchant } from '../../src/lib/merchants';
 import { API_URL } from '../../src/lib/api';
 import { merchantReviews, type PublicReview } from '../../src/lib/reviews';
 import { menuCategoriesForRestaurant, menuItemsForRestaurant } from '../../src/data/menu';
 import { refreshLiveMenu } from '../../src/lib/catalog';
 import { serverCartEnabled } from '../../src/lib/serverCart';
+import { needsChoices, requestText, type ItemRequest } from '../../src/data/itemOptions';
 import type { MenuItem } from '../../src/types';
 import { useCartStore } from '../../src/store/cartStore';
 import { photoFit } from '../../src/components/ui/photoFit';
@@ -39,29 +40,32 @@ const HERO = 280;
 const HERO_FRAME = 176;
 
 export default function RestaurantMenuScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, item: openItem, category: openCategory } =
+    useLocalSearchParams<{ id: string; item?: string; category?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const [profile, setProfile] = useState<PublishedMerchant | null | undefined>(undefined);
+  const [profile, setProfile] = useState<PublishedMerchant | null | undefined>(
+    () => knownMerchants().find((row) => row.id === id));
   const [directoryError, setDirectoryError] = useState<string | null>(null);
   const [menuRevision, setMenuRevision] = useState(0);
   const [menuError, setMenuError] = useState<string | null>(null);
-  const [menuLoading, setMenuLoading] = useState(serverCartEnabled);
+  const [menuLoading, setMenuLoading] = useState(false);
   useEffect(() => {
     if (!serverCartEnabled) return;
     let active = true;
-    setMenuLoading(true);
+    setMenuLoading(menuItemsForRestaurant(id).length === 0);
     void refreshLiveMenu().then(() => {
       if (active) { setMenuRevision((value) => value + 1); setMenuError(null); }
-    }).catch(() => { if (active) setMenuError('Could not load the current menu. Try again shortly.'); })
+    }).catch(() => { if (active) setMenuError(null); })
       .finally(() => { if (active) setMenuLoading(false); });
     return () => { active = false; };
   }, [id]);
   useEffect(() => {
     let active = true;
-    setProfile(undefined);
+    setProfile(knownMerchants().find((row) => row.id === id));
     void publishedMerchants().then((rows) => {
       if (active) {
         setDirectoryError(null);
@@ -69,6 +73,9 @@ export default function RestaurantMenuScreen() {
       }
     }).catch((cause) => {
       if (active) {
+        // Keep showing the last known listing; checkout has its own checks.
+        const known = knownMerchants().find((row) => row.id === id);
+        if (known) return;
         setDirectoryError(cause instanceof Error ? cause.message : 'Could not load merchant.');
         setProfile(null);
       }
@@ -93,6 +100,8 @@ export default function RestaurantMenuScreen() {
   const lines = useCartStore((s) => s.lines);
   const add = useCartStore((s) => s.add);
   const decrement = useCartStore((s) => s.decrement);
+  const requests = useCartStore((s) => s.requests);
+  const setRequest = useCartStore((s) => s.setRequest);
   const itemCount = useCartStore((s) => s.itemCount());
   const subtotal = useCartStore((s) => s.subtotal());
 
@@ -100,7 +109,8 @@ export default function RestaurantMenuScreen() {
     () => (restaurant ? menuItemsForRestaurant(restaurant.id) : []),
     [restaurant, menuRevision],
   );
-  const categories = restaurant?.hasMenu ? menuCategoriesForRestaurant(restaurant.id) : [];
+  const categories = useMemo(() => (restaurant?.hasMenu ? menuCategoriesForRestaurant(restaurant.id) : []),
+    [restaurant, menuRevision]);
   const itemsByCategory = useMemo(() => {
     const map: Record<string, MenuItem[]> = {};
     for (const item of restaurantMenuItems) {
@@ -136,10 +146,38 @@ export default function RestaurantMenuScreen() {
 
   const heroCutout = photoFit(restaurant?.heroImageURL ?? null) === 'contain';
   const quantityOf = (itemId: string) => lines.find((l) => l.item.id === itemId)?.quantity ?? 0;
-  const addIfOpen = (item: MenuItem, quantity = 1) => {
-    if (!restaurant?.isOpen) { setClosedNotice(true); return; }
-    for (let i = 0; i < quantity; i++) add(item, restaurant.id);
+  const isOpen = restaurant?.isOpen ?? false;
+  const quickAdd = useCallback((item: MenuItem) => {
+    if (!isOpen) { setClosedNotice(true); return; }
+    // An item with required choices can't be added blind.
+    if (needsChoices(item, useCartStore.getState().requests[item.id])) { setSelectedItem(item); return; }
+    add(item, id);
+  }, [isOpen, add, id]);
+  const removeOne = useCallback((item: MenuItem) => decrement(item), [decrement]);
+  const openDetails = useCallback((item: MenuItem) => setSelectedItem(item), []);
+  const saveItem = (item: MenuItem, quantity: number, request: ItemRequest) => {
+    if (!isOpen) { setClosedNotice(true); return; }
+    setRequest(item.id, request);
+    if (quantity > 0) add(item, id, quantity);
   };
+
+  // Arrived from a dish or category on Home: go straight to it, once.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || restaurantMenuItems.length === 0) return;
+    arrived.current = true;
+    if (openItem) {
+      const target = restaurantMenuItems.find((entry) => entry.id === openItem);
+      if (target) setSelectedItem(target);
+    } else if (openCategory) {
+      const timer = setTimeout(() => jumpRef.current(openCategory), 350);
+      return () => clearTimeout(timer);
+    }
+  }, [openItem, openCategory, restaurantMenuItems]);
+  const jumpRef = useRef<(category: string) => void>(() => {});
+  // Photos download a section or two ahead of the reader, not all at once.
+  const [photosThrough, setPhotosThrough] = useState(2);
+  const revealPhotos = (index: number) => setPhotosThrough((current) => Math.max(current, index + 2));
 
   if (profile === undefined) {
     return <View style={[styles.container, styles.centered]}><ActivityIndicator color={colors.orange} /></View>;
@@ -153,23 +191,25 @@ export default function RestaurantMenuScreen() {
           title="Restaurant unavailable"
           body={directoryError ?? "This restaurant isn't taking LocalGO orders."}
           actionLabel="Back to Home"
-          onAction={() => router.back()}
+          onAction={goBack}
         />
       </View>
     );
   }
 
   const goToCart = () => {
-    router.back();
-    router.push('/(tabs)/cart');
+    router.dismissTo('/(tabs)/cart');
   };
 
   const jumpTo = (category: string) => {
     const y = sectionY.current[category];
     if (y === undefined) return;
     setActiveCategory(category);
+    revealPhotos(categories.indexOf(category));
     scrollRef.current?.scrollTo({ y: Math.max(0, y - TAB_BAR_H + 8), animated: true });
   };
+
+  jumpRef.current = jumpTo;
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -182,6 +222,7 @@ export default function RestaurantMenuScreen() {
     }
     if (current !== activeCategory) {
       setActiveCategory(current);
+      if (current) revealPhotos(categories.indexOf(current));
       if (current && tabX.current[current] !== undefined) {
         tabsRef.current?.scrollTo({
           x: Math.max(0, tabX.current[current] - space.lg),
@@ -257,7 +298,7 @@ export default function RestaurantMenuScreen() {
         {/* 1 — Header sheet */}
         <View style={styles.sheet}>
           <View style={styles.addressRow}>
-            <Ionicons name="location-outline" size={14} color={colors.textLight} />
+            <Icon name="location-outline" size={14} color={colors.textLight} />
             <Text style={styles.address} numberOfLines={1}>
               {restaurant.address}
             </Text>
@@ -270,7 +311,7 @@ export default function RestaurantMenuScreen() {
                 <InfoCell
                   top={
                     <View style={styles.inline}>
-                      <Ionicons name="star" size={14} color={colors.star} />
+                      <Icon name="star" size={14} color={colors.star} />
                       <Text style={styles.infoTop}>{reviewData.average_rating.toFixed(1)}</Text>
                     </View>
                   }
@@ -319,7 +360,7 @@ export default function RestaurantMenuScreen() {
                     key={item.id}
                     item={item}
                     quantity={quantityOf(item.id)}
-                    onAdd={() => addIfOpen(item)}
+                    onAdd={() => quickAdd(item)}
                     onRemove={() => decrement(item)}
                     onOpen={() => setSelectedItem(item)}
                   />
@@ -346,7 +387,7 @@ export default function RestaurantMenuScreen() {
                   icon="chevron-back"
                   variant="plain"
                   accessibilityLabel="Back"
-                  onPress={() => router.back()}
+                  onPress={goBack}
                   size={36}
                 />
                 <Text style={styles.compactTitle} numberOfLines={1}>
@@ -390,7 +431,7 @@ export default function RestaurantMenuScreen() {
               for (const k of Object.keys(sectionY.current)) sectionY.current[k] += delta;
             }}
           >
-            {categories.map((category) => (
+            {categories.map((category, sectionIndex) => (
               <View
                 key={category}
                 onLayout={(e) => {
@@ -419,9 +460,11 @@ export default function RestaurantMenuScreen() {
                     <MenuItemRow
                       item={item}
                       quantity={quantityOf(item.id)}
-                      onAdd={() => addIfOpen(item)}
-                      onRemove={() => decrement(item)}
-                      onOpen={() => setSelectedItem(item)}
+                      request={quantityOf(item.id) > 0 ? requestText(requests[item.id]) : undefined}
+                      loadPhoto={sectionIndex <= photosThrough}
+                      onAdd={quickAdd}
+                      onRemove={removeOne}
+                      onOpen={openDetails}
                     />
                   </View>
                 ))}
@@ -447,7 +490,7 @@ export default function RestaurantMenuScreen() {
                 backgroundColor: colors.white, borderRadius: radius.lg, padding: space.lg, gap: space.sm,
               }}>
                 <Text style={{ color: colors.navy, fontWeight: '700' }}>
-                  {'★'.repeat(review.rating)} · {new Date(review.created_at).toLocaleDateString()}
+                  {`${review.rating} out of 5`} · {new Date(review.created_at).toLocaleDateString()}
                 </Text>
                 {review.comment ? <Text style={{ color: colors.navy }}>{review.comment}</Text> : null}
               </View>
@@ -463,7 +506,7 @@ export default function RestaurantMenuScreen() {
             icon="chevron-back"
             variant="glass"
             accessibilityLabel="Back"
-            onPress={() => router.back()}
+            onPress={goBack}
           />
         </View>
       ) : null}
@@ -473,8 +516,10 @@ export default function RestaurantMenuScreen() {
       ) : null}
       <ItemDetailSheet
         item={selectedItem}
+        request={selectedItem ? requests[selectedItem.id] : undefined}
+        inCart={selectedItem ? quantityOf(selectedItem.id) : 0}
         onClose={() => setSelectedItem(null)}
-        onAdd={(item, quantity) => addIfOpen(item, quantity)}
+        onSave={saveItem}
       />
     </View>
   );

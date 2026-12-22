@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../src/components/ui/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { accentGradient, radius, space } from '../src/theme/theme';
@@ -127,7 +127,7 @@ export default function ChatScreen() {
               end={{ x: 1, y: 1 }}
               style={[styles.sendButton, (sending || input.trim().length === 0) && { opacity: 0.4 }]}
             >
-              <Ionicons name="arrow-up" size={20} color={colors.onAccent} />
+              <Icon name="arrow-up" size={20} color={colors.onAccent} />
             </LinearGradient>
           </Pressable>
         </View>

@@ -1,5 +1,5 @@
 import { StyleSheet, Text } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon';
 import { radius } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import type { IoniconName } from '../../types';
@@ -22,6 +22,7 @@ export function Chip({ label, active = false, icon, sublabel, tall, onPress }: P
   const fg = active ? colors.offWhite : colors.navy;
   return (
     <PressableScale
+      haptic
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
@@ -34,7 +35,7 @@ export function Chip({ label, active = false, icon, sublabel, tall, onPress }: P
         },
       ]}
     >
-      {icon ? <Ionicons name={icon} size={15} color={fg} /> : null}
+      {icon ? <Icon name={icon} size={15} color={fg} /> : null}
       <Text style={[styles.label, { color: fg }]}>{label}</Text>
       {sublabel ? (
         <Text style={[styles.sub, { color: active ? colors.gray300 : colors.textLight }]}>

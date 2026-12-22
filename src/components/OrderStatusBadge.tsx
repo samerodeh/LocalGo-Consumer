@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './ui/Icon';
 import { useTheme, type ThemePalette } from '../theme/ThemeContext';
 import { statusPresentation } from '../lib/orderFormat';
 import type { OrderRecord } from '../types';
@@ -23,7 +23,7 @@ export function OrderStatusBadge({ order }: { order: OrderRecord }) {
 
   return (
     <View style={[styles.badge, { backgroundColor: bg }]}>
-      <Ionicons name={icon} size={13} color={fg} />
+      <Icon name={icon} size={13} color={fg} />
       <Text style={[styles.label, { color: fg }]}>{label}</Text>
     </View>
   );

@@ -58,14 +58,15 @@ interface AuthState {
   currentUser: StoredUser | null;
   /** Shown on the Sign In screen after a successful sign-up. */
   signUpNotice: string | null;
-  /** True while signUp runs: the session Supabase issues on sign-up is used
-   *  only to save the profile, then discarded so the user signs in explicitly. */
+  /** True while signUp runs, so the auth listener doesn't open the app before
+   *  the customer's profile row is saved. */
   signingUp: boolean;
 
   restoreSession: () => Promise<void>;
   clearError: () => void;
   clearSignUpNotice: () => void;
-  /** Resolves true when the account was created; the user is left signed out. */
+  /** Resolves true when the account was created. The user is signed in, unless
+   *  the project requires an email confirmation first. */
   signUp: (input: {
     firstName: string;
     lastName: string;
@@ -76,6 +77,8 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   completeSocialSignIn: (url: string) => Promise<boolean>;
+  /** Changes the name shown on the account and on new orders. */
+  updateName: (firstName: string, lastName: string) => Promise<string | null>;
   logout: () => Promise<void>;
   /** Requests a LocalGO-owned reset email from the FastAPI backend. */
   requestPasswordReset: (email: string) => Promise<boolean>;
@@ -172,16 +175,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             last_name: last,
           });
         }
-        // Projects without email confirmation return a live session here.
-        // Discard it so the user signs in explicitly with their new account.
-        if (data.session) await supabase.auth.signOut();
-        set({
-          isLoggedIn: false,
-          currentUser: null,
-          signUpNotice: data.session
-            ? 'Account created. Please sign in.'
-            : 'Account created. Check your email to confirm it, then sign in.',
-        });
+        // Projects without email confirmation return a live session here: the
+        // customer just proved who they are, so take them straight in.
+        set(data.session && data.user
+          ? { isLoggedIn: true, currentUser: profileFromSupabaseUser(data.user), signUpNotice: null }
+          : { isLoggedIn: false, currentUser: null,
+              signUpNotice: 'Account created. Check your email to confirm it, then sign in.' });
         return true;
       } finally {
         set({ isLoading: false, signingUp: false });
@@ -207,7 +206,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       lockoutUntil: null,
     };
     await saveUser(user);
-    set({ isLoading: false, signUpNotice: 'Account created. Please sign in.' });
+    await saveSessionEmail(normalizedEmail);
+    set({ isLoading: false, currentUser: user, isLoggedIn: true, signUpNotice: null });
     return true;
   },
 
@@ -369,6 +369,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     })();
     return pendingOAuthExchange;
+  },
+
+  updateName: async (firstName, lastName) => {
+    const first = firstName.trim();
+    const last = lastName.trim();
+    const user = get().currentUser;
+    if (!user) return 'Sign in again to change your name.';
+    if (!first || !last) return 'Enter your first and last name.';
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.updateUser({ data: { first_name: first, last_name: last } });
+      if (error) return error.message;
+    } else {
+      await saveUser({ ...user, firstName: first, lastName: last });
+    }
+    set({ currentUser: { ...user, firstName: first, lastName: last } });
+    return null;
   },
 
   logout: async () => {

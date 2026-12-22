@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
@@ -189,7 +189,7 @@ function OrderRow({
           {order.orderNumber ? (
             <Text style={styles.orderNumber}>{order.orderNumber}</Text>
           ) : null}
-          <Ionicons name="chevron-forward" size={16} color={colors.gray400} />
+          <Icon name="chevron-forward" size={16} color={colors.gray400} />
         </View>
       </View>
     </PressableScale>

@@ -212,7 +212,9 @@ export const chateauKababMenuCategories: string[] = chateauKababMenuItems.reduce
 
 /** Per-restaurant menu lookup so the restaurant screen can render either catalog. */
 export function menuItemsForRestaurant(restaurantId: string): MenuItem[] {
-  if (serverCartEnabled) return liveMenu?.get(restaurantId) ?? [];
+  // The live menu wins once it arrives. Until then the bundled copy keeps the
+  // screen instant; the server still refuses removed items and old prices.
+  if (serverCartEnabled && liveMenu) return liveMenu.get(restaurantId) ?? [];
   return restaurantId === 'chateau-kabab' ? chateauKababMenuItems : menuItems;
 }
 

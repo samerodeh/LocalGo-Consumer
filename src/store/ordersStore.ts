@@ -160,6 +160,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
         id: Crypto.randomUUID(),
         menuItemID: line.item.id,
         name: line.item.name,
+        ...(line.note ? { note: line.note } : {}),
         unitPriceCents: cents(line.item.price),
         quantity: line.quantity,
         lineTotalCents: cents(line.item.price) * line.quantity,

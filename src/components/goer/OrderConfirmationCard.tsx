@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { radius } from '../../theme/theme';
 import { useTheme, type ThemePalette } from '../../theme/ThemeContext';
 import { GradientButton } from '../GradientButton';
@@ -26,7 +26,7 @@ export function OrderConfirmationCard({ stagedOrderID }: { stagedOrderID: string
   if (!order) {
     return (
       <View style={[styles.card, styles.expired]}>
-        <Ionicons name="time-outline" size={14} color={colors.gray400} />
+        <Icon name="time-outline" size={14} color={colors.gray400} />
         <Text style={styles.expiredText}>This order summary expired — ask Goer to check out again.</Text>
       </View>
     );
@@ -35,7 +35,7 @@ export function OrderConfirmationCard({ stagedOrderID }: { stagedOrderID: string
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Ionicons name="receipt" size={15} color={colors.orange} />
+        <Icon name="receipt" size={15} color={colors.orange} />
         <Text style={styles.headerText}>Order confirmation</Text>
       </View>
 
@@ -68,7 +68,7 @@ export function OrderConfirmationCard({ stagedOrderID }: { stagedOrderID: string
 
       {order.address ? (
         <View style={styles.addressRow}>
-          <Ionicons name="location" size={13} color={colors.textLight} />
+          <Icon name="location" size={13} color={colors.textLight} />
           <Text style={styles.addressText} numberOfLines={1}>
             {addressDisplayName(order.address)} — {order.address.addressLine}
           </Text>
@@ -88,12 +88,12 @@ export function OrderConfirmationCard({ stagedOrderID }: { stagedOrderID: string
         </>
       ) : order.status === 'placed' ? (
         <View style={styles.statusRow}>
-          <Ionicons name="checkmark-circle" size={16} color={colors.orange} />
+          <Icon name="checkmark-circle" size={16} color={colors.orange} />
           <Text style={styles.statusText}>Order placed</Text>
         </View>
       ) : (
         <View style={styles.statusRow}>
-          <Ionicons name="alert-circle" size={16} color={colors.danger} />
+          <Icon name="alert-circle" size={16} color={colors.danger} />
           <Text style={[styles.statusText, { color: colors.danger }]}>
             Cart changed since this summary — ask Goer to check out again.
           </Text>

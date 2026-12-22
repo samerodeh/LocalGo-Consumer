@@ -62,6 +62,20 @@ export function quickPicks(limit = 10, source: Restaurant[] = restaurants): Dish
   return out;
 }
 
+/** Pictured dishes at or under a price that aren't already on the first shelf. */
+export function underPrice(max: number, limit: number, source: Restaurant[], exclude: DishPick[]): DishPick[] {
+  const shown = new Set(exclude.map((pick) => pick.item.id));
+  const out: DishPick[] = [];
+  for (const restaurant of source.filter((r) => r.hasMenu)) {
+    for (const item of menuItemsForRestaurant(restaurant.id)) {
+      if (item.imageURL && item.price <= max && !shown.has(item.id) && !/drink|beverage/i.test(item.category)) {
+        out.push({ item, restaurant });
+      }
+    }
+  }
+  return out.slice(0, limit);
+}
+
 /** Dishes whose name or category matches a search query, across every partner. */
 export function searchDishes(query: string, limit = 12, source: Restaurant[] = restaurants): DishPick[] {
   const q = query.trim().toLowerCase();

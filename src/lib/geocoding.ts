@@ -100,6 +100,25 @@ export async function searchAddresses(query: string, signal?: AbortSignal): Prom
   }).slice(0, 6);
 }
 
+/** Distinct street addresses around a point: within 100 m, or 300 m if none are that close. */
+export async function nearbyAddresses(latitude: number, longitude: number): Promise<GeoResult[]> {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+  for (const radius of ['0.1', '0.3']) {
+    const params = new URLSearchParams({
+      lat: String(latitude), lon: String(longitude), lang: 'en', layer: 'house', radius, limit: '15',
+    });
+    const seen = new Set<string>();
+    const found = (await photonResults(`/reverse?${params.toString()}`)).filter((result) => {
+      const key = result.addressLine.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (found.length > 0) return found;
+  }
+  return [];
+}
+
 /** Reverse geocode a lat/lon (from the device GPS) into a usable address. */
 export async function reverseGeocode(
   latitude: number,

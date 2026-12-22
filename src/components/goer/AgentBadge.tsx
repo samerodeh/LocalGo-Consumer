@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { radius } from '../../theme/theme';
 import { useTheme, type ThemePalette } from '../../theme/ThemeContext';
 import { AGENT_META, type GoerAgentId } from '../../goer/types';
@@ -12,7 +12,7 @@ export function AgentBadge({ agent }: { agent: GoerAgentId }) {
   const meta = AGENT_META[agent];
   return (
     <View style={styles.pill}>
-      <Ionicons name={meta.icon} size={12} color={colors.orange} />
+      <Icon name={meta.icon} size={12} color={colors.orange} />
       <Text style={styles.pillText}>{meta.name}</Text>
     </View>
   );
@@ -26,9 +26,9 @@ export function HandoffDivider({ from, to }: { from: GoerAgentId; to: GoerAgentI
     <View style={styles.dividerRow}>
       <View style={styles.dividerLine} />
       <View style={styles.dividerPill}>
-        <Ionicons name={AGENT_META[from].icon} size={11} color={colors.textLight} />
-        <Ionicons name="arrow-forward" size={11} color={colors.textLight} />
-        <Ionicons name={AGENT_META[to].icon} size={11} color={colors.orange} />
+        <Icon name={AGENT_META[from].icon} size={11} color={colors.textLight} />
+        <Icon name="arrow-forward" size={11} color={colors.textLight} />
+        <Icon name={AGENT_META[to].icon} size={11} color={colors.orange} />
         <Text style={styles.dividerText}>{AGENT_META[to].name}</Text>
       </View>
       <View style={styles.dividerLine} />

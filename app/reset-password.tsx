@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -9,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radius, space } from '../src/theme/theme';
 import { useTheme, type ThemePalette } from '../src/theme/ThemeContext';
@@ -17,6 +16,7 @@ import { IconButton } from '../src/components/ui/IconButton';
 import { TextField } from '../src/components/ui/TextField';
 import { DisplayText } from '../src/components/DisplayText';
 import { GradientButton } from '../src/components/GradientButton';
+import { successFeedback } from '../src/lib/haptics';
 import { useAuthStore } from '../src/store/authStore';
 
 /**
@@ -32,21 +32,22 @@ export default function ResetPasswordScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [done, setDone] = useState(false);
   const { resetPassword, isLoggedIn, isLoading, errorMessage, clearError } = useAuthStore();
 
   const handleSubmit = async () => {
     const success = await resetPassword(newPassword, confirmPassword);
     if (success) {
-      Alert.alert('Password Reset', 'Your password has been updated.', [
-        { text: 'OK', onPress: () => router.replace(isLoggedIn ? '/(tabs)' : '/(auth)/login') },
-      ]);
+      successFeedback();
+      setDone(true);
+      setTimeout(() => router.replace(isLoggedIn ? '/(tabs)/settings' : '/(auth)/login'), 1200);
     }
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
-        <IconButton icon="chevron-back" accessibilityLabel="Back" onPress={() => router.back()} />
+        <IconButton icon="chevron-back" accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -87,16 +88,17 @@ export default function ResetPasswordScreen() {
               }}
               autoComplete="new-password"
             />
+            {done ? <Text style={[styles.subtitle, { color: colors.success, fontWeight: '700' }]} accessibilityLiveRegion="polite">Password updated.</Text> : null}
             {errorMessage ? (
               <View style={styles.errorBanner}>
-                <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                <Icon name="alert-circle" size={18} color={colors.danger} />
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
           </View>
 
           <GradientButton
-            title="Reset Password"
+            title="Save password"
             loading={isLoading}
             onPress={handleSubmit}
             style={styles.cta}

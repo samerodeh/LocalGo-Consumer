@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon';
 import { radius, space } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import type { IoniconName } from '../../types';
@@ -19,8 +19,8 @@ export function EmptyState({ icon, title, body, actionLabel, onAction }: Props) 
   const { colors } = useTheme();
   return (
     <View style={styles.wrap}>
-      <View style={[styles.badge, { backgroundColor: colors.orangeTint }]}>
-        <Ionicons name={icon} size={40} color={colors.orange} />
+      <View style={[styles.badge, { backgroundColor: colors.gray100 }]}>
+        <Icon name={icon} size={34} color={colors.navy} />
       </View>
       <DisplayText size={28} weight="bold" style={{ textAlign: 'center' }}>
         {title}

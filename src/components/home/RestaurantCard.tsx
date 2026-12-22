@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { elevation, radius, space, type tintKeys } from '../../theme/theme';
 import { useTheme } from '../../theme/ThemeContext';
 import type { IoniconName, Restaurant } from '../../types';
@@ -69,7 +69,7 @@ export function RestaurantCard({ restaurant, onPress, tint = 'tintPeach' }: Prop
             iconSize={16}
           />
           <View style={[styles.pill, { backgroundColor: colors.navy }]}>
-            <Ionicons name="time" size={12} color={colors.offWhite} />
+            <Icon name="time" size={12} color={colors.offWhite} />
             <Text style={[styles.pillText, { color: colors.offWhite }]}>
               {restaurant.hasMenu ? restaurant.isOpen ? restaurant.deliveryTime : 'Closed' : 'Coming soon'}
             </Text>
@@ -100,7 +100,7 @@ function Meta({ icon, text, iconColor }: { icon: IoniconName; text: string; icon
   const { colors } = useTheme();
   return (
     <View style={[styles.meta, { backgroundColor: colors.white }]}>
-      <Ionicons name={icon} size={12} color={iconColor ?? colors.navy} />
+      <Icon name={icon} size={12} color={iconColor ?? colors.navy} />
       <Text style={[styles.metaText, { color: colors.navy }]} numberOfLines={1}>
         {text}
       </Text>

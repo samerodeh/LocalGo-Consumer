@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../../src/components/ui/Icon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
@@ -51,7 +51,7 @@ export default function ForgotPasswordScreen() {
           {sent ? (
             <View style={styles.confirmation}>
               <View style={styles.confirmIcon}>
-                <Ionicons name="mail-open" size={40} color={colors.orange} />
+                <Icon name="mail-open" size={40} color={colors.orange} />
               </View>
               <DisplayText size={36} weight="heavy" style={{ marginTop: space.lg, textAlign: 'center' }}>
                 Check your email
@@ -97,7 +97,7 @@ export default function ForgotPasswordScreen() {
                 />
                 {errorMessage ? (
                   <View style={styles.errorBanner}>
-                    <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                    <Icon name="alert-circle" size={18} color={colors.danger} />
                     <Text style={styles.errorText}>{errorMessage}</Text>
                   </View>
                 ) : null}
