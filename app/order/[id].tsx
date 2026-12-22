@@ -29,7 +29,7 @@ const STEPS: {
   {
     key: 'accepted',
     label: 'Driver assigned',
-    detail: 'A driver accepted your order. Pickup has not been confirmed yet.',
+    detail: 'A driver accepted your order.',
     icon: 'person-circle-outline',
   },
   {
@@ -157,13 +157,13 @@ export default function OrderDetailScreen() {
 
         <DeliveryTimeline order={order} styles={styles} colors={colors} />
 
-        {/* The driver's pickup photo — the same shot emailed to the customer. */}
+        {/* The driver's pickup photo. */}
         {order.pickupPhotoURL ? (
           <View style={styles.photoCard}>
             <Text style={styles.photoLabel}>Your order at pickup</Text>
             <OrderProofImage reference={order.pickupPhotoURL} orderId={order.id} style={styles.photo} />
             <Text style={styles.photoHint}>
-              Your driver took this when they collected your order. We emailed you a copy.
+              Your driver took this when they collected your order.
             </Text>
           </View>
         ) : null}

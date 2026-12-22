@@ -109,8 +109,8 @@ async function attemptPublish(
  */
 export async function publishOrderToDispatch(
   input: DispatchOrderInput,
+  delaysMs: number[] = [0, 800, 2500],
 ): Promise<DispatchResult | null> {
-  const delaysMs = [0, 800, 2500];
   for (const delay of delaysMs) {
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
     const result = await attemptPublish(input);

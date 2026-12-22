@@ -68,7 +68,7 @@ export function OrderTrackingStack({
     <View style={styles.stack}>
       {orders.map((order) => {
         const current = STEP_INDEX[order.deliveryStatus];
-        const { min, max } = etaWindow(order.etaMinutes);
+        const eta = order.etaMinutes == null ? null : etaWindow(order.etaMinutes);
         return (
           <View key={order.id} style={styles.card}>
             <View style={styles.topRow}>
@@ -90,7 +90,7 @@ export function OrderTrackingStack({
               {order.deliveryStatus === 'arrived' || order.deliveryStatus === 'delivered'
                 ? // An ETA is noise once the driver is standing outside.
                   ' · at your drop-off spot'
-                : ` · arriving in about ${min}–${max} min`}
+                : eta ? ` · arriving in about ${eta.min}–${eta.max} min` : ''}
             </Text>
 
             {/* Progress timeline. */}

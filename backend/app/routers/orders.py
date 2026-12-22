@@ -37,12 +37,29 @@ from .merchants import published_restaurant_identity
 
 router = APIRouter()
 
-ETA_MINUTES = 45
 DRIVER_BASE_PAY_CENTS = 500
 MERCHANTS = {"al-taib": ("Al Taib", "2125 Guy St, Montreal"),
              "chateau-kabab": ("Château Kabab", "2140 Rue Guy, Montreal, QC")}
 
 round2 = lambda n: round(n * 100) / 100  # noqa: E731
+
+
+async def _merchant_eta(merchant_id: str | None) -> int | None:
+    """The restaurant's own delivery estimate, so every screen and alert quotes
+    the same time. Best-effort: a missing estimate never blocks a paid order."""
+    if not merchant_id:
+        return None
+    try:
+        res = await client.get(
+            f"{REST_URL}/localgo_merchants", headers=headers(service=True),
+            params={"id": f"eq.{merchant_id}", "select": "delivery_eta_minutes", "limit": "1"},
+        )
+        rows = res.json() if res.status_code == 200 else []
+        eta = rows[0].get("delivery_eta_minutes") if rows else None
+        return eta if isinstance(eta, int) and eta > 0 else None
+    except Exception as exc:  # noqa: BLE001
+        print(f"[orders] merchant ETA unavailable: {exc}")
+        return None
 
 
 def _require_supabase() -> None:
@@ -295,6 +312,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         # Routing distance is unknown until the merchant and destination are
         # geocoded on the server. Never show a fixed estimate as real distance.
         "distance_km": None,
+        "eta_minutes": await _merchant_eta(merchant_id),
         "dropoff_latitude": body.latitude,
         "dropoff_longitude": body.longitude,
         "delivery_instructions": body.delivery_instructions.strip(),
@@ -461,7 +479,7 @@ async def accept_order(order_id: uuid.UUID, authorization: str | None = Header(d
     except Exception as exc:  # noqa: BLE001
         print(f"[orders] order_accepted notify failed: {exc}")
 
-    return {"ok": True, "etaMinutes": ETA_MINUTES, "acceptedAt": claim.get("acceptedAt")}
+    return {"ok": True, "acceptedAt": claim.get("acceptedAt")}
 
 
 class StatusBody(BaseModel):

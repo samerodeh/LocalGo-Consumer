@@ -310,7 +310,7 @@ const executors: Record<string, (input: ToolInput) => Promise<ToolExecution> | T
           const accepted = Boolean(row.accepted_by);
           return {
             resultText: `Latest order ${row.order_number}: ${
-              accepted ? `a driver accepted it, ETA about ${row.eta_minutes ?? 45} minutes` : 'waiting for a driver'
+              accepted ? `a driver accepted it${row.eta_minutes ? `, ETA about ${row.eta_minutes} minutes` : ''}` : 'waiting for a driver'
             } (status: ${row.status}).`,
             widgets: [
               goerMsg({

@@ -58,7 +58,7 @@ export const RemoteImage = memo(function RemoteImage({
         style,
       ]}
     >
-      {missing && !bare ? <Icon name="restaurant-outline" size={iconSize} color={colors.gray400} /> : null}
+      {missing ? <Icon name="restaurant-outline" size={iconSize} color={colors.gray400} /> : null}
       {!missing && !loaded && !bare ? <Pulse color={colors.gray200} /> : null}
       {uri && load ? (
         <Image

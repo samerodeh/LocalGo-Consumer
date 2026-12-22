@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../src/components/ui/Icon';
 import { GradientButton } from '../src/components/GradientButton';
+import { useOrdersStore } from '../src/store/ordersStore';
 import { useTheme } from '../src/theme/ThemeContext';
 import { radius, space } from '../src/theme/theme';
 import { createSupportCase, listSupportCases, type CaseCategory, type SupportCase } from '../src/lib/support';
@@ -19,6 +20,7 @@ export default function SupportScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ orderId?: string }>();
   const orderId = typeof params.orderId === 'string' ? params.orderId : null;
+  const orderNumber = useOrdersStore((s) => s.orders.find((o) => o.id === orderId)?.orderNumber);
   const { colors } = useTheme();
   const [cases, setCases] = useState<SupportCase[]>([]);
   const [category, setCategory] = useState<CaseCategory>('delivery');
@@ -58,7 +60,7 @@ export default function SupportScreen() {
     </View>
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={{ color: colors.textLight }}>Tell us what happened. You can check the status of your request here.</Text>
-      {orderId ? <Text style={{ color: colors.navy }}>About order {orderId.slice(0, 8)}</Text> : null}
+      {orderId ? <Text style={{ color: colors.navy }}>About order {orderNumber ?? orderId.slice(0, 8)}</Text> : null}
       <Text style={[styles.label, { color: colors.navy }]}>What can we help with?</Text>
       <View style={styles.categories}>{CATEGORIES.map((item) => <Pressable key={item.key}
         onPress={() => setCategory(item.key)} accessibilityRole="radio" accessibilityState={{ checked: category === item.key }}

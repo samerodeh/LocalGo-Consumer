@@ -35,6 +35,8 @@ export interface PaymentInput {
   tip: number;
   accessToken: string | null;
   cartRevision?: number;
+  /** Runs once the payment exists and before the customer can pay it. */
+  onStarted?: (paymentIntentId: string) => Promise<void>;
 }
 
 /**
@@ -57,6 +59,8 @@ export async function createPaymentIntent(input: PaymentInput): Promise<PaymentQ
         : { items: input.lines.map((l) => ({ id: l.item.id, quantity: l.quantity })) }),
       tip_cents: Math.round(input.tip * 100),
     }),
+  }).catch(() => {
+    throw new Error("We couldn't reach LocalGO. You haven't been charged. Check your connection and try again.");
   });
 
   if (!res.ok) {
@@ -70,6 +74,7 @@ export async function createPaymentIntent(input: PaymentInput): Promise<PaymentQ
   }
 
   const data = await res.json();
+  await input.onStarted?.(data.payment_intent_id).catch(() => {});
   return {
     paymentIntentId: data.payment_intent_id,
     clientSecret: data.client_secret,

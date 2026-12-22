@@ -243,7 +243,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       set({
         isLoading: false,
-        errorMessage: error ? 'Invalid email or password.' : null,
+        errorMessage: !error ? null
+          : error.name === 'AuthRetryableFetchError' || !error.status
+            ? "We couldn't reach LocalGO. Check your connection and try again."
+            : error.status === 429 ? 'Too many tries. Wait a minute, then try again.'
+              : 'Invalid email or password.',
       });
       return;
     }

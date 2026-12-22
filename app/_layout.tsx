@@ -12,6 +12,8 @@ import { useFonts } from 'expo-font';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeContext';
 import { useAuthStore } from '../src/store/authStore';
 import { useOrdersStore } from '../src/store/ordersStore';
+import { supabase } from '../src/lib/supabase';
+import { resendUnsent } from '../src/lib/unsentOrders';
 import { useOrderTracking } from '../src/store/useOrderTracking';
 import { useAddressStore } from '../src/store/addressStore';
 import { usePaymentStore } from '../src/store/paymentStore';
@@ -64,6 +66,33 @@ function RootNavigator() {
     });
     return () => subscription.remove();
   }, [currentEmail]);
+
+  // Send any paid order the server never confirmed: at launch, on return to the
+  // app, and every 15 seconds while it is open.
+  useEffect(() => {
+    if (!isLoggedIn || !currentEmail || !supabase || serverCartEnabled) return;
+    const sb = supabase;
+    const resend = async (paidOnly: boolean) => {
+      const { data } = await sb.auth.getSession();
+      if (!data.session) return;
+      await resendUnsent(currentEmail, data.session.user.id, data.session.access_token, (sent, result) => {
+        const store = useOrdersStore.getState();
+        if (store.ownerEmail !== currentEmail) return;
+        if (result.orderNumber) store.updateFromServer(sent.input.orderId, { orderNumber: result.orderNumber });
+        void store.syncCloudHistory().then(() => store.syncDeliveryStatus());
+        // The app closed before checkout finished, so its cart is still there.
+        const cart = useCartStore.getState();
+        const same = (lines: { item: { id: string }; quantity: number }[]) =>
+          lines.map((l) => `${l.item.id}:${l.quantity}`).sort().join();
+        if (!sent.paid && same(cart.lines) === same(sent.input.lines)) { cart.clearRequests(); cart.clear(); }
+      }, { paidOnly });
+    };
+    const run = (paidOnly: boolean) => void resend(paidOnly).catch(() => {});
+    run(false);
+    const timer = setInterval(() => run(true), 15000);
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') run(false); });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [isLoggedIn, currentEmail]);
 
   // Register this device for push (new-order-accepted / chat-message alerts)
   // once signed in; re-runs harmlessly if the account changes.

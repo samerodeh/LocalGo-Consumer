@@ -12,7 +12,8 @@ export type { DeliveryStatus };
 export interface OrderTrackingItem {
   id: string;
   orderNumber: string;
-  etaMinutes: number;
+  /** Null until the restaurant has a delivery time on file. */
+  etaMinutes: number | null;
   /** The driver's uid — the other participant of this order's chat thread. */
   driverId: string;
   deliveryStatus: DeliveryStatus;
@@ -44,7 +45,7 @@ function toItem(row: OrderRow): OrderTrackingItem | null {
   return {
     id: row.id,
     orderNumber: row.order_number,
-    etaMinutes: row.eta_minutes ?? 45,
+    etaMinutes: row.eta_minutes ?? null,
     driverId: row.accepted_by,
     deliveryStatus: (row.delivery_status as DeliveryStatus) ?? 'accepted',
     acceptedAt: row.accepted_at ?? new Date().toISOString(),

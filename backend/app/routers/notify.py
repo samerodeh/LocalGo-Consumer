@@ -43,7 +43,7 @@ _CUSTOMER_MILESTONES: dict[str, tuple[str, str]] = {
     ),
     "order_nearby": (
         "Your driver is almost there",
-        "{order_number} is a few minutes away — please be ready to collect it.",
+        "{order_number} is a few minutes away.",
     ),
     "order_arrived": (
         "Your driver is here!",

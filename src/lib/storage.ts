@@ -120,6 +120,7 @@ export async function clearUserData(email: string): Promise<void> {
     KEYS.cards(email),
     KEYS.goer(email),
     `localgo.cart-requests:${email.toLowerCase()}`,
+    `localgo.unsent-orders:${email.toLowerCase()}`,
   ]);
 
   // Demo-mode accounts live in a single map keyed by email.

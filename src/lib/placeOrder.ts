@@ -3,7 +3,8 @@ import type { Address, CartLine, StoredUser } from '../types';
 import { alTaib, restaurantById } from '../data/restaurants';
 import { useCartStore } from '../store/cartStore';
 import { useOrdersStore } from '../store/ordersStore';
-import { publishOrderToDispatch } from './dispatch';
+import { publishOrderToDispatch, type DispatchOrderInput } from './dispatch';
+import { checkoutInProgress, forgetUnsent, saveUnsent } from './unsentOrders';
 import { deliveryLocationProblem } from './deliveryLocation';
 import { isPaymentsConfigured, payForOrder } from './payments';
 import { supabase } from './supabase';
@@ -123,11 +124,38 @@ async function placeOrderInternal(input: PlaceOrderInput): Promise<PlaceOrderRes
     let total = input.total;
     let paymentIntentID: string;
 
+    // Kept on the phone from before the charge until the server has the order,
+    // so a dropped connection can never swallow a paid one. The server-cart
+    // checkout has its own recovery.
+    const customerId = checkpoint?.ownerId ?? sessionData.session?.user.id ?? null;
+    const canResend = isPaymentsConfigured && !serverCartEnabled && Boolean(email && customerId);
+    const startedAt = Date.now();
+    const dispatchInput = (paymentIntentId: string): Omit<DispatchOrderInput, 'accessToken'> => ({
+      orderId,
+      paymentIntentID: isPaymentsConfigured ? paymentIntentId : null,
+      lines,
+      subtotal,
+      deliveryFee,
+      tip: tipCharged,
+      total,
+      restaurantName,
+      restaurantAddress: restaurant?.address ?? '',
+      customerName: customer
+        ? `${customer.firstName} ${customer.lastName}`.trim()
+        : 'LocalGO Customer',
+      deliveryAddress,
+      customerId,
+    });
+    if (canResend) checkoutInProgress.add(orderId);
+
     if (isPaymentsConfigured) {
-      const outcome = await payForOrder({ orderId, lines, tip, accessToken, cartRevision: checkpoint?.revision });
+      const outcome = await payForOrder({ orderId, lines, tip, accessToken, cartRevision: checkpoint?.revision,
+        ...(canResend ? { onStarted: (id: string) =>
+          saveUnsent(email, { startedAt, paid: false, input: dispatchInput(id) }) } : {}) });
 
       if (outcome.status === 'canceled') {
         if (checkpoint) await cancelPendingCheckout(email);
+        if (canResend) await forgetUnsent(email, orderId).catch(() => {});
         return { ok: false, error: 'Payment canceled.', canceled: true };
       }
       if (outcome.status === 'failed') {
@@ -140,6 +168,9 @@ async function placeOrderInternal(input: PlaceOrderInput): Promise<PlaceOrderRes
       deliveryFee = outcome.quote.deliveryFeeCents / 100;
       tipCharged = outcome.quote.tipCents / 100;
       total = outcome.quote.totalCents / 100;
+      if (canResend) {
+        await saveUnsent(email, { startedAt, paid: true, input: dispatchInput(paymentIntentID) }).catch(() => {});
+      }
     } else {
       if (serverCartEnabled) return { ok: false, error: 'Live server-cart checkout requires the payment backend.' };
       // Demo mode only — no backend configured, so there is nothing to charge
@@ -169,31 +200,12 @@ async function placeOrderInternal(input: PlaceOrderInput): Promise<PlaceOrderRes
       localWarning = 'Payment completed, but local order history could not be saved. Keep your order ID for support.';
     }
 
-    // Tie the dispatched order to this signed-in customer so the driver who
-    // accepts it can message them back (see useOrderTracking).
-    const { data: authData } = !checkpoint && supabase ? await supabase.auth.getUser() : { data: { user: null } };
-
     // No longer fire-and-forget. Before payments this was best-effort because
     // a failed dispatch cost nothing; now it means a paid order no driver can
     // see, so it's awaited and retried. The backend treats a repeated id as an
     // idempotent success, so retrying can't double-publish.
-    const dispatched = await publishOrderToDispatch({
-      orderId,
-      paymentIntentID: isPaymentsConfigured ? paymentIntentID : null,
-      lines,
-      subtotal,
-      deliveryFee,
-      tip: tipCharged,
-      total,
-      restaurantName,
-      restaurantAddress: restaurant?.address ?? '',
-      customerName: customer
-        ? `${customer.firstName} ${customer.lastName}`.trim()
-        : 'LocalGO Customer',
-      deliveryAddress,
-      customerId: checkpoint?.ownerId ?? authData.user?.id ?? null,
-      accessToken,
-    });
+    const dispatched = await publishOrderToDispatch({ ...dispatchInput(paymentIntentID), accessToken });
+    if (dispatched && canResend) await forgetUnsent(email, orderId).catch(() => {});
 
     if (useCartStore.getState().ownerEmail === email || !email) useCartStore.getState().clearRequests();
     if (serverCartEnabled) {
@@ -222,7 +234,9 @@ async function placeOrderInternal(input: PlaceOrderInput): Promise<PlaceOrderRes
         ok: true,
         orderId,
         warning:
-          "Your payment went through, but we couldn't reach dispatch. Contact support with your order if no driver picks it up.",
+          canResend
+            ? "Your payment went through, but the connection dropped. We'll keep sending your order. Leave LocalGO open until you see an order number."
+            : "Your payment went through, but we couldn't reach dispatch. Contact support with your order if no driver picks it up.",
       };
     }
 
@@ -233,5 +247,5 @@ async function placeOrderInternal(input: PlaceOrderInput): Promise<PlaceOrderRes
       ok: false,
       error: err instanceof Error ? err.message : 'Something went wrong placing your order.',
     };
-  }
+  } finally { checkoutInProgress.delete(orderId); }
 }

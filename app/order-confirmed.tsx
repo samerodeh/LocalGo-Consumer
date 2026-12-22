@@ -27,7 +27,8 @@ import { GradientButton } from '../src/components/GradientButton';
 import { OrderReceipt } from '../src/components/OrderReceipt';
 import { useOrdersStore } from '../src/store/ordersStore';
 import { knownMerchants } from '../src/lib/merchants';
-import { itemCountLabel, money } from '../src/lib/orderFormat';
+import { OrderProgressBar } from '../src/components/ui/OrderProgressBar';
+import { itemCountLabel, money, statusPresentation } from '../src/lib/orderFormat';
 
 /**
  * Post-checkout confirmation screen: the celebration, and then exactly what
@@ -94,7 +95,7 @@ export default function OrderConfirmedScreen() {
 
         <Reveal delay={360}>
           <DisplayText size={40} weight="black" color={colors.navy} style={styles.title}>
-            Order confirmed
+            {params.notice && !order?.orderNumber ? 'Payment received' : 'Order confirmed'}
           </DisplayText>
         </Reveal>
 
@@ -111,7 +112,7 @@ export default function OrderConfirmedScreen() {
           </View>
         </Reveal>
 
-        {params.notice ? <Text style={[styles.subtitle, { color: colors.danger, textAlign: 'center' }]}>{params.notice}</Text> : null}
+        {params.notice && !order?.orderNumber ? <Text style={[styles.subtitle, { color: colors.danger, textAlign: 'center' }]}>{params.notice}</Text> : null}
 
         {/* ETA + the order's own reference, so the customer can quote it. */}
         <Reveal delay={640} style={styles.etaCard}>
@@ -130,11 +131,13 @@ export default function OrderConfirmedScreen() {
           ) : null}
         </Reveal>
 
-        {/* Animated "preparing → on the way → delivered" progress dots. */}
-        <Reveal delay={820} style={styles.dots}>
-          <ProgressDot delay={0} color={colors.orange} />
-          <ProgressDot delay={220} color={colors.orange} />
-          <ProgressDot delay={440} color={colors.orange} />
+        {/* The order's real progress, updating as the driver moves. */}
+        <Reveal delay={820} style={styles.progress}>
+          <Text style={styles.progressLabel} accessibilityLiveRegion="polite">
+            {!order || !order.deliveryStatus || order.deliveryStatus === 'available'
+              ? (order?.orderNumber ? 'Finding your driver' : 'Sending your order') : statusPresentation(order).label}
+          </Text>
+          <OrderProgressBar status={order?.deliveryStatus ?? null} />
         </Reveal>
 
         {/* What they actually just bought. The whole point of this screen for
@@ -154,7 +157,11 @@ export default function OrderConfirmedScreen() {
         <GradientButton
           title="Track your order"
           icon="bicycle"
-          onPress={() => router.replace('/(tabs)/orders')}
+          onPress={() => {
+            // Orders sits underneath, so Back from tracking lands on the list.
+            router.replace('/(tabs)/orders');
+            if (order) router.push({ pathname: '/order/[id]', params: { id: order.id } });
+          }}
         />
         <Pressable
           style={styles.secondary}
@@ -205,22 +212,6 @@ function PulseRing({ delay, color }: { delay: number; color: string }) {
     opacity: 0.5 * (1 - p.value),
   }));
   return <Animated.View pointerEvents="none" style={[ringStyles.ring, { borderColor: color }, style]} />;
-}
-
-/** A single bouncing dot in the progress indicator. */
-function ProgressDot({ delay, color }: { delay: number; color: string }) {
-  const v = useSharedValue(0.4);
-  useEffect(() => {
-    v.value = withDelay(
-      delay,
-      withRepeat(withTiming(1, { duration: 520, easing: Easing.inOut(Easing.quad) }), -1, true),
-    );
-  }, [v, delay]);
-  const style = useAnimatedStyle(() => ({
-    opacity: v.value,
-    transform: [{ scale: 0.8 + v.value * 0.4 }],
-  }));
-  return <Animated.View style={[{ backgroundColor: color }, ringStyles.dot, style]} />;
 }
 
 const ringStyles = StyleSheet.create({
@@ -283,7 +274,8 @@ const makeStyles = (colors: ThemePalette) =>
     etaLabel: { fontSize: 13, color: colors.textLight, fontWeight: '600' },
     etaValue: { fontSize: 17, color: colors.navy, fontWeight: '800' },
     etaRight: { alignItems: 'flex-end' },
-    dots: { flexDirection: 'row', gap: 8, marginTop: 6 },
+    progress: { alignSelf: 'stretch', gap: 10, marginTop: 6 },
+    progressLabel: { fontSize: 15, fontWeight: '700', color: colors.navy, textAlign: 'center' },
     receipt: { alignSelf: 'stretch', marginTop: 6 },
     thanks: { fontSize: 14, color: colors.textLight, marginTop: 8 },
     footer: { paddingHorizontal: 24, paddingBottom: 12, gap: 8 },
