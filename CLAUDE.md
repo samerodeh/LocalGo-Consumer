@@ -311,5 +311,5 @@ hand.
 - Address entry has autocomplete + GPS via Photon geocoding (`src/lib/geocoding.ts`) but no map
   picker; saved addresses are guaranteed to carry verified coordinates (see the
   delivery-location gate above).
-- No profile-editing UI (Settings only displays name/email + sign-out), so `customers` has no
-  update RLS policy — matches the driver app's `drivers` table, which has the same gap.
+- Profile editing covers the name only (`app/profile.tsx`, saved to Auth user metadata). `customers` still
+  has no update RLS policy, so the table row keeps the sign-up name.

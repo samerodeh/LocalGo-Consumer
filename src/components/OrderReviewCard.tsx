@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { GradientButton } from './GradientButton';
 import { useTheme } from '../theme/ThemeContext';
 import { radius, space } from '../theme/theme';
@@ -51,7 +52,12 @@ export function OrderReviewCard({ order }: { order: OrderRecord }) {
       <Text style={[styles.title, { color: colors.navy }]}>Review this order</Text>
       {existing ? (
         <>
-          <Text style={{ color: colors.orange, fontSize: 21 }}>{'★'.repeat(existing.rating)}</Text>
+          <View style={styles.rated} accessible accessibilityLabel={`You rated this ${existing.rating} out of 5`}>
+            {[1, 2, 3, 4, 5].map((value) => (
+              <Ionicons key={value} name={value <= existing.rating ? 'star' : 'star-outline'} size={20}
+                color={value <= existing.rating ? colors.orange : colors.gray400} />
+            ))}
+          </View>
           {existing.comment ? <Text style={{ color: colors.navy }}>{existing.comment}</Text> : null}
           {existing.status === 'hidden' ? (
             <Text style={{ color: colors.textLight }}>This review is hidden while it is checked.</Text>
@@ -65,7 +71,8 @@ export function OrderReviewCard({ order }: { order: OrderRecord }) {
               <Pressable key={value} onPress={() => setRating(value)} style={styles.starButton}
                 accessibilityRole="button" accessibilityLabel={`${value} star${value === 1 ? '' : 's'}`}
                 accessibilityState={{ selected: rating === value }}>
-                <Text style={{ color: value <= rating ? colors.orange : colors.gray400, fontSize: 28 }}>★</Text>
+                <Ionicons name={value <= rating ? 'star' : 'star-outline'} size={28}
+                  color={value <= rating ? colors.orange : colors.gray400} />
               </Pressable>
             ))}
           </View>
@@ -85,6 +92,7 @@ export function OrderReviewCard({ order }: { order: OrderRecord }) {
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: radius.xl, padding: space.lg, gap: space.md },
   title: { fontSize: 17, fontWeight: '800' },
+  rated: { flexDirection: 'row', gap: 4 },
   stars: { flexDirection: 'row', gap: space.sm },
   starButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   input: { borderWidth: 1, borderRadius: radius.md, minHeight: 88, padding: space.md, textAlignVertical: 'top' },
