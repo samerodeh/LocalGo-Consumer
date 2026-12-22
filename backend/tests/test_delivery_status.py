@@ -5,6 +5,7 @@ import base64
 import json
 
 import pytest
+from fastapi import HTTPException
 
 from app import config
 from app.routers import orders as orders_router
@@ -17,6 +18,14 @@ DRIVER = "d0000000-0000-4000-8000-000000000001"
 def bearer():
     payload = base64.urlsafe_b64encode(json.dumps({"sub": DRIVER}).encode()).rstrip(b"=")
     return f"Bearer eyJhbGciOiJIUzI1NiJ9.{payload.decode()}.sig"
+
+
+async def fake_driver(authorization):
+    """Stands in for the Auth + approved_drivers lookup, which has its own
+    tests in test_driver_authorization.py."""
+    if not authorization:
+        raise HTTPException(401, "A signed-in driver token is required")
+    return authorization.split(" ", 1)[1], DRIVER
 
 
 class Response:
@@ -44,6 +53,7 @@ def setup(monkeypatch, value=None):
     db = Database(value if value is not None else {"ok": True, "changed": True,
                                                 "updatedAt": "2026-12-04T00:00:00Z"})
     monkeypatch.setattr(orders_router, "client", db)
+    monkeypatch.setattr(orders_router, "_require_driver", fake_driver)
     notifications = []
     emails = []
 

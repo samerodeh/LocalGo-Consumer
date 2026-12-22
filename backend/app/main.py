@@ -21,7 +21,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
-from .routers import account, cart, catalog, commercial, goer, merchants, notify, orders, password_reset, payments, reviews, session, support
+from .routers import account, cart, catalog, commercial, driver, goer, merchants, notify, orders, password_reset, payments, reviews, session, support
 
 
 @asynccontextmanager
@@ -63,6 +63,7 @@ app.add_middleware(
 )
 
 app.include_router(orders.router)
+app.include_router(driver.router)
 app.include_router(goer.router)
 app.include_router(notify.router)
 app.include_router(payments.router)

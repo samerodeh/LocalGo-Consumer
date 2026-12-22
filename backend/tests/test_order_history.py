@@ -47,6 +47,14 @@ def token_for(sub):
 DRIVER = "d0000000-0000-4000-8000-000000000001"
 TOKEN = token_for(DRIVER)
 
+async def fake_driver(authorization):
+    """Stands in for the Auth + approved_drivers lookup, which has its own
+    tests in test_driver_authorization.py."""
+    if not authorization:
+        raise HTTPException(401, "A signed-in driver token is required")
+    return authorization.split(" ", 1)[1], DRIVER
+
+
 ORDER_ROW = {
     "id": "e0e1c0de-0000-4000-8000-000000000001",
     "order_number": "#LG-4821",
@@ -71,6 +79,7 @@ def test_unknown_distance_is_not_fabricated():
 @pytest.fixture
 def history_client(monkeypatch):
     monkeypatch.setattr(config, "SUPABASE_CONFIGURED", True)
+    monkeypatch.setattr(orders_router, "_require_driver", fake_driver)
     fake = FakeClient(
         [{"order_id": ORDER_ROW["id"], "status": "delivered",
           "updated_at": "2026-09-01T13:00:00+00:00", "orders": ORDER_ROW}]
@@ -118,6 +127,7 @@ def test_history_skips_rows_whose_order_is_gone(monkeypatch):
     """A deleted order leaves the overlay row behind; emitting it would render
     a card with no restaurant, no address and no items."""
     monkeypatch.setattr(config, "SUPABASE_CONFIGURED", True)
+    monkeypatch.setattr(orders_router, "_require_driver", fake_driver)
     monkeypatch.setattr(
         orders_router,
         "client",

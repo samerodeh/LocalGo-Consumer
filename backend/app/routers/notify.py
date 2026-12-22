@@ -117,13 +117,30 @@ async def send_notification(body: NotifyBody) -> JSONResponse:
     message_body = ""
 
     if body.kind == "new_order":
-        # Broadcast to every driver — single-driver today, multi-driver later
-        # for free, no code change needed here.
+        # The current driver app has no online/offline switch, so an approved
+        # driver is available unless they have explicitly gone offline.
         drivers_res = await client.get(
-            f"{REST_URL}/drivers", headers=admin, params={"select": "id"}
+            f"{REST_URL}/approved_drivers", headers=admin, params={"select": "id"},
         )
-        drivers = drivers_res.json() if drivers_res.status_code == 200 else []
-        recipient_ids = [d["id"] for d in drivers]
+        offline_res = await client.get(
+            f"{REST_URL}/driver_dispatch", headers=admin,
+            params={"select": "driver_id", "is_online": "eq.false"},
+        )
+        if drivers_res.status_code != 200 or offline_res.status_code != 200:
+            return _json(503, {"error": "Could not verify driver availability"})
+        offline = {row["driver_id"] for row in offline_res.json()}
+        recipient_ids = [row["id"] for row in drivers_res.json() if row["id"] not in offline]
+        if recipient_ids:
+            active_res = await client.get(
+                f"{REST_URL}/orders", headers=admin,
+                params={"select": "accepted_by", "accepted_by": f"in.({','.join(recipient_ids)})",
+                        "delivery_status": "in.(accepted,picked_up,nearby,arrived)"},
+            )
+            if active_res.status_code != 200:
+                return _json(503, {"error": "Could not verify driver availability"})
+            busy_ids = {row["accepted_by"] for row in active_res.json()}
+            recipient_ids = [uid for uid in recipient_ids if uid not in busy_ids]
+
         count = order["item_count"]
         title = "New order available"
         message_body = (
@@ -170,25 +187,32 @@ async def send_notification(body: NotifyBody) -> JSONResponse:
         f"{REST_URL}/push_tokens",
         headers=admin,
         params={
-            "select": "user_id,token",
+            "select": "user_id,token,platform",
             "user_id": f"in.({','.join(recipient_ids)})",
         },
     )
     token_rows = tokens_res.json() if tokens_res.status_code == 200 else []
-    tokens = [t["token"] for t in token_rows]
-    if not tokens:
+    if not token_rows:
         return _json(200, {"sent": 0, "reason": "no registered devices"})
 
-    messages = [
-        {
-            "to": to,
+    messages = []
+    for row in token_rows:
+        message = {
+            "to": row["token"],
             "title": title,
             "body": message_body,
             "sound": "default",
             "data": {"orderId": body.orderId, "kind": body.kind},
         }
-        for to in tokens
-    ]
+        if body.kind == "new_order":
+            message["priority"] = "high"
+            if row.get("platform") == "android":
+                # Android 8+ gets its audible sound from this dedicated channel.
+                message["channelId"] = "new-orders-v1"
+                message.pop("sound")
+            elif row.get("platform") == "ios":
+                message["sound"] = "new_order_alert.wav"
+        messages.append(message)
 
     try:
         expo_res = await client.post(
@@ -202,7 +226,7 @@ async def send_notification(body: NotifyBody) -> JSONResponse:
         print(f"[notify] Expo push API error {expo_res.status_code} {expo_res.text[:500]}")
         return _json(502, {"error": f"Expo push API error ({expo_res.status_code})"})
 
-    return _json(200, {"sent": len(tokens)})
+    return _json(200, {"sent": len(messages)})
 
 
 @router.post("/notify")

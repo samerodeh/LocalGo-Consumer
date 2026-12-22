@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 
 from .. import config, pricing
 from ..mailer import customer_email, send_delivery_progress_email, send_pickup_photo_email
-from ..postgrest import REST_URL, bearer_from, client, headers, jwt_sub
+from ..postgrest import REST_URL, client, headers
 from .notify import NotifyBody, send_notification
 from ..auth import require_customer
 from ..cart.checkout import CheckoutRepository
@@ -38,6 +38,7 @@ from .merchants import published_restaurant_identity
 router = APIRouter()
 
 ETA_MINUTES = 45
+DRIVER_BASE_PAY_CENTS = 500
 MERCHANTS = {"al-taib": ("Al Taib", "2125 Guy St, Montreal"),
              "chateau-kabab": ("Château Kabab", "2140 Rue Guy, Montreal, QC")}
 
@@ -49,20 +50,30 @@ def _require_supabase() -> None:
         raise HTTPException(503, "Supabase is not configured on the backend")
 
 
-def _require_driver(authorization: str | None) -> tuple[str, str]:
-    """Returns (bearer, driver uid) or raises 401. The uid is only a query
-    filter — RLS on the forwarded token is the real enforcement."""
-    bearer = bearer_from(authorization)
-    sub = jwt_sub(bearer)
-    if not bearer or not sub:
-        raise HTTPException(401, "A signed-in driver token is required")
-    return bearer, sub
+async def _require_driver(authorization: str | None) -> tuple[str, str]:
+    """Returns (bearer, driver uid) for a verified, administrator-approved
+    driver. Metadata on the token is never enough: the id must be listed in
+    approved_drivers."""
+    session = await require_customer(authorization)
+    bearer, uid = session.bearer, str(session.user_id)
+    response = await client.get(
+        f"{REST_URL}/approved_drivers", headers=headers(bearer),
+        params={"id": f"eq.{uid}", "select": "id", "limit": "1"},
+    )
+    if response.status_code != 200:
+        raise HTTPException(503, "Driver authorization is unavailable")
+    if not response.json():
+        raise HTTPException(403, "An approved driver account is required")
+    return bearer, uid
 
 
 class OrderItem(BaseModel):
     id: str | None = Field(default=None, max_length=200)
     name: str = Field(min_length=1, max_length=200)
     quantity: int = Field(ge=1, le=99)
+    # What the customer chose or asked for on this line, e.g. bowl fillings.
+    # Shown to the restaurant and driver; it never changes the price.
+    note: str = Field(default="", max_length=600)
 
 
 class PlaceOrderBody(BaseModel):
@@ -82,7 +93,16 @@ class PlaceOrderBody(BaseModel):
     delivery_fee: float = Field(ge=0)
     tip: float = Field(ge=0)
     total: float = Field(ge=0)
+    delivery_instructions: str = Field(default="", max_length=2000)
+    delivery_preference: Literal["Leave at door", "Meet at door"] | None = None
+    entry_code: str = Field(default="", max_length=100)
     items: list[OrderItem] = Field(min_length=1)
+
+
+def _item_label(item: OrderItem) -> str:
+    """One pickup-checklist line. The note is flattened to a single line."""
+    note = " ".join(item.note.split())
+    return f"{item.quantity}× {item.name}" + (f" ({note})" if note else "")
 
 
 def _delivery_location_problem(body: PlaceOrderBody) -> str | None:
@@ -201,6 +221,9 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
     checkout = None
     checkout_repository = None
     priced_quote: pricing.Quote | None = None
+    # Item names and prices are replaced by the verified quote below; the
+    # customer's notes are carried across by product id.
+    notes = {item.id: item.note for item in body.items if item.id and item.note.strip()}
     if config.SERVER_CART_ENABLED:
         if not config.STRIPE_CONFIGURED or not body.id or not body.payment_intent_id:
             raise HTTPException(503, "Signed-in server-cart checkout requires a verified payment and stable order ID.")
@@ -225,7 +248,8 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         merchant = await published_restaurant_identity(checkout.cart.merchant_id)
         body = body.model_copy(update={"customer_id": str(customer.user_id),
             "restaurant_name": merchant[0], "restaurant_address": merchant[1],
-            "items": [OrderItem(name=line.name, quantity=line.quantity) for line in quote.lines]})
+            "items": [OrderItem(id=line.item_id, name=line.name, quantity=line.quantity,
+                                note=notes.get(line.item_id, "")) for line in quote.lines]})
         charged_total = quote.total_cents / 100
         merchant_id = checkout.cart.merchant_id
     else:
@@ -241,7 +265,8 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
             body = body.model_copy(update={"restaurant_name": name,
                                            "restaurant_address": address,
                                            "customer_id": str(customer.user_id),
-                                           "items": verified_payment.items})
+                                           "items": [item.model_copy(update={"note": notes.get(item.id, "")})
+                                                     for item in verified_payment.items]})
 
     order_number = f"#LG-{str(int(time.time() * 1000))[-4:]}"
 
@@ -270,8 +295,15 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         # Routing distance is unknown until the merchant and destination are
         # geocoded on the server. Never show a fixed estimate as real distance.
         "distance_km": None,
+        "dropoff_latitude": body.latitude,
+        "dropoff_longitude": body.longitude,
+        "delivery_instructions": body.delivery_instructions.strip(),
+        "delivery_preference": body.delivery_preference,
+        "entry_code": body.entry_code.strip(),
+        "driver_pay_cents": DRIVER_BASE_PAY_CENTS + priced_quote.tip_cents if priced_quote else None,
+        "driver_tip_cents": priced_quote.tip_cents if priced_quote else 0,
         "status": "available",
-        "items": [f"{i.quantity}× {i.name}" for i in body.items],
+        "items": [_item_label(i) for i in body.items],
     }
 
     res = await client.post(
@@ -348,7 +380,20 @@ def _map_row(row: dict[str, Any], overlay: dict[str, Any] | None) -> dict[str, A
         "orderTotal": float(row["order_total"]),
         "distanceKm": float(row["distance_km"]) if row.get("distance_km") is not None
                       and float(row["distance_km"]) > 0 else None,
-        "status": overlay["status"] if overlay else "available",
+        "dropoffLatitude": row.get("dropoff_latitude"),
+        "dropoffLongitude": row.get("dropoff_longitude"),
+        "deliveryInstructions": row.get("delivery_instructions") or "",
+        "deliveryPreference": row.get("delivery_preference"),
+        "entryCode": row.get("entry_code") or "",
+        "pickupNotes": row.get("pickup_notes") or "",
+        "guaranteedPayCents": row.get("driver_pay_cents"),
+        "tipCents": row.get("driver_tip_cents") or 0,
+        "acceptedAt": row.get("accepted_at"),
+        "deliveredAt": row.get("delivered_at"),
+        # A claimed order's shared status is authoritative; the overlay only
+        # decides what an unclaimed order looks like to this driver.
+        "status": (row.get("delivery_status") or (overlay["status"] if overlay else "accepted"))
+        if row.get("accepted_by") else (overlay["status"] if overlay else "available"),
         "statusUpdatedAt": overlay["updated_at"] if overlay else None,
         "acceptedBy": row.get("accepted_by"),
         "customerId": row.get("customer_id"),
@@ -360,7 +405,7 @@ def _map_row(row: dict[str, Any], overlay: dict[str, Any] | None) -> dict[str, A
 @router.get("/orders/feed")
 async def order_feed(authorization: str | None = Header(default=None)):
     _require_supabase()
-    bearer, driver_id = _require_driver(authorization)
+    bearer, driver_id = await _require_driver(authorization)
     auth = headers(bearer)
 
     orders_res = await client.get(
@@ -383,18 +428,21 @@ async def order_feed(authorization: str | None = Header(default=None)):
         headers=auth,
         params={"select": "order_id,status,updated_at", "driver_id": f"eq.{driver_id}"},
     )
-    overlay_rows = overlay_res.json() if overlay_res.status_code == 200 else []
+    if overlay_res.status_code != 200:
+        raise HTTPException(502, "Could not fetch your delivery progress")
+    overlay_rows = overlay_res.json()
     overlay = {r["order_id"]: r for r in overlay_rows}
 
     return {"orders": [_map_row(r, overlay.get(r["id"])) for r in orders_res.json()]}
 
 
 @router.post("/orders/{order_id}/accept")
-async def accept_order(order_id: str, authorization: str | None = Header(default=None)):
+async def accept_order(order_id: uuid.UUID, authorization: str | None = Header(default=None)):
     """Atomic claim: stamps accepted_by only while the order is unclaimed.
     Losing the race returns 409 so the app can drop the card locally."""
     _require_supabase()
-    bearer, _ = _require_driver(authorization)
+    order_id = str(order_id)
+    bearer, _ = await _require_driver(authorization)
     res = await client.post(
         f"{REST_URL}/rpc/driver_accept_offer",
         headers=headers(bearer),
@@ -421,8 +469,8 @@ class StatusBody(BaseModel):
     # Proof photo URL (order-photos bucket): the order at pickup, or dropped at
     # the customer's location. Optional so the statuses without a camera step
     # ('accepted'/'nearby'/'arrived'/'declined') can omit it.
-    photo_url: str | None = None
-    verified_items: list[int] | None = None
+    photo_url: str | None = Field(default=None, max_length=2048)
+    verified_items: list[int] | None = Field(default=None, max_length=100)
 
 
 # Which customer-facing push fires for each driver status change. Membership in
@@ -481,7 +529,7 @@ async def _email_progress(order_id: str, status: str) -> None:
 
 @router.post("/orders/{order_id}/status")
 async def update_status(
-    order_id: str,
+    order_id: uuid.UUID,
     body: StatusBody,
     authorization: str | None = Header(default=None),
 ):
@@ -493,7 +541,8 @@ async def update_status(
     'almost there' → 'here' → 'delivered' — so they all take the same path;
     only 'declined' stays private to the driver."""
     _require_supabase()
-    bearer, _ = _require_driver(authorization)
+    order_id = str(order_id)
+    bearer, _ = await _require_driver(authorization)
     if body.status == "declined":
         res = await client.post(
             f"{REST_URL}/rpc/driver_decline_offer",
@@ -512,8 +561,16 @@ async def update_status(
     )
     if res.status_code != 200:
         print(f"[orders] progress failed {res.status_code} {res.text[:300]}")
-        raise HTTPException(409 if res.status_code in (400, 403) else 502,
-                            "Could not advance this delivery")
+        try:
+            error = res.json()
+        except ValueError:
+            error = {}
+        code = error.get("code") if isinstance(error, dict) else None
+        if code == "42501":
+            raise HTTPException(403, "Only the assigned approved driver can update this order")
+        if code == "22023":
+            raise HTTPException(422, "Check the delivery stage, tick every pickup item, and add the photo.")
+        raise HTTPException(502, "Delivery progress was not saved")
     result = res.json()
 
     kind = _STATUS_NOTIFY.get(body.status)
@@ -551,7 +608,7 @@ async def order_history(
     The `orders(...)` embed relies on the driver_orders → orders foreign key.
     """
     _require_supabase()
-    bearer, _ = _require_driver(authorization)
+    bearer, _ = await _require_driver(authorization)
 
     params: dict[str, str] = {
         "select": "order_id,status,updated_at,orders(*)",
@@ -592,7 +649,7 @@ async def driver_recorded_tips(authorization: str | None = Header(default=None))
     ownership. This is a tip record, not a payout or total earnings statement.
     """
     _require_supabase()
-    bearer, _ = _require_driver(authorization)
+    bearer, _ = await _require_driver(authorization)
     if not config.SUPABASE_SERVICE_ROLE_KEY:
         raise HTTPException(503, 'Tip records are unavailable.')
     rows = []

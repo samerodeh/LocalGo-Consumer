@@ -3,7 +3,7 @@ import asyncio
 
 from app import config
 from app.routers import orders
-from test_order_history import TOKEN
+from test_order_history import TOKEN, fake_driver
 
 
 class Response:
@@ -37,6 +37,7 @@ def test_driver_tips_exclude_refunds_and_unverified_rows(monkeypatch):
     monkeypatch.setattr(config, 'SUPABASE_SERVICE_ROLE_KEY', 'service_stub')
     db = Database()
     monkeypatch.setattr(orders, 'client', db)
+    monkeypatch.setattr(orders, '_require_driver', fake_driver)
     result = asyncio.run(orders.driver_recorded_tips(f'Bearer {TOKEN}'))
     assert result['total_tip_cents'] == 300
     assert result['delivered_orders'] == 1

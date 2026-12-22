@@ -269,3 +269,31 @@ def test_delivery_location_gate_runs_before_payment(client, stripe_on, supabase_
         "items": [{"name": "Cheese Pizza Slice", "quantity": 2}],
     })
     assert r.status_code == 422, label
+
+
+def test_paid_order_keeps_delivery_details_and_item_choices(client, stripe_on, supabase_on, monkeypatch):
+    """The driver needs the door code, instructions and what goes in the bowl."""
+    from unittest.mock import AsyncMock
+    from uuid import UUID
+    from app.auth import CustomerSession
+    monkeypatch.setattr(orders, "require_customer", AsyncMock(
+        return_value=CustomerSession(UUID(CUSTOMER_ID), "token")))
+    monkeypatch.setattr(stripe.PaymentIntent, "retrieve", staticmethod(lambda _: paid_intent()))
+    post = AsyncMock(return_value=type("R", (), {"status_code": 201, "text": ""})())
+    monkeypatch.setattr(orders, "client", type("C", (), {"post": post})())
+    monkeypatch.setattr(orders, "send_notification", AsyncMock())
+    r = client.post("/orders", json={
+        "id": ORDER_ID, "payment_intent_id": "pi_stub", "restaurant_name": "Forged",
+        "dropoff_address": "1455 De Maisonneuve", "latitude": 45.497, "longitude": -73.578,
+        "subtotal": 11, "delivery_fee": 5, "tip": 0, "total": 16,
+        "delivery_instructions": " Side door ", "delivery_preference": "Leave at door", "entry_code": "#42",
+        "items": [{"id": "cheese-pizza-slice", "name": "x", "quantity": 2, "note": "Greek Salad,\n Soup"}],
+    })
+    assert r.status_code == 200
+    row = post.await_args.kwargs["json"]
+    assert row["delivery_instructions"] == "Side door"
+    assert row["delivery_preference"] == "Leave at door"
+    assert row["entry_code"] == "#42"
+    assert (row["dropoff_latitude"], row["dropoff_longitude"]) == (45.497, -73.578)
+    assert row["items"] == ["2× Cheese Pizza Slice (Greek Salad, Soup)"]
+    assert row["driver_pay_cents"] == 500 and row["driver_tip_cents"] == 0
