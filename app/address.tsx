@@ -20,21 +20,23 @@ import { IconButton } from '../src/components/ui/IconButton';
 import { TextField } from '../src/components/ui/TextField';
 import { useTheme, type ThemePalette } from '../src/theme/ThemeContext';
 import { DisplayText } from '../src/components/DisplayText';
+import { ConfirmModal } from '../src/components/ConfirmModal';
 import { GradientButton } from '../src/components/GradientButton';
 import { PressableScale } from '../src/components/ui/PressableScale';
 import { useAddressStore, addressDisplayName } from '../src/store/addressStore';
 import { findNearbyAddresses, LocationError } from '../src/lib/currentLocation';
 import { successFeedback } from '../src/lib/haptics';
 import { searchAddresses, type GeoResult } from '../src/lib/geocoding';
+import { formatPostalCode, isPostalCode, postalCodeHint } from '../src/lib/postalCode';
 import { DELIVERY_ZONE, isInDeliveryZone } from '../src/lib/deliveryZone';
-import type { DeliveryPreference, PersonalLabel } from '../src/types';
+import type { Address, DeliveryPreference, PersonalLabel } from '../src/types';
 
 const LABELS: PersonalLabel[] = ['Home', 'Work', 'None'];
 const PREFERENCES: DeliveryPreference[] = ['Leave at door', 'Meet at door'];
 
 export default function AddressScreen() {
   const router = useRouter();
-  const { add, locate } = useLocalSearchParams<{ add?: string; locate?: string }>();
+  const { add, locate, from } = useLocalSearchParams<{ add?: string; locate?: string; from?: string }>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const addresses = useAddressStore((s) => s.allAddresses);
@@ -61,8 +63,13 @@ export default function AddressScreen() {
   const [nearby, setNearby] = useState<GeoResult[]>([]);
   const [blocked, setBlocked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<Address | null>(null);
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
-  const canSave = addressLine.trim().length > 0 && coords !== null;
+  const canSave = addressLine.trim().length > 0 && coords !== null && isPostalCode(postalCode);
+  // Guide them while typing, or once an address is picked but its code is missing.
+  const [postalFocused, setPostalFocused] = useState(false);
+  const postalHint = postalFocused || postalCode || coords ? postalCodeHint(postalCode) : null;
+  const postalUnfinished = !postalFocused && postalCode.length > 0 && !isPostalCode(postalCode);
 
   // Debounced address search as the user types.
   useEffect(() => {
@@ -182,8 +189,9 @@ export default function AddressScreen() {
       successFeedback();
       resetForm();
       setAdding(false);
-      // Came here to set one address: go straight back to what they were doing.
-      if (add === '1' || locate === '1') handleClose();
+      // Straight back to ordering: the cart if that's where they came from, otherwise Home.
+      if (from === 'cart') handleClose();
+      else router.dismissTo('/(tabs)');
     } finally {
       setSaving(false);
     }
@@ -257,7 +265,7 @@ export default function AddressScreen() {
                   <Icon name="checkmark-circle" size={22} color={colors.orange} />
                 ) : null}
                 <Pressable
-                  onPress={() => remove(address.id)}
+                  onPress={() => setDeleting(address)}
                   hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel={`Delete ${addressDisplayName(address)}`}
@@ -378,12 +386,27 @@ export default function AddressScreen() {
                 ) : null}
               </View>
 
-              <TextField
-                placeholder="Postal code"
-                value={postalCode}
-                onChangeText={setPostalCode}
-                autoCapitalize="characters"
-              />
+              <View>
+                <TextField
+                  placeholder="Postal code (H3G 1M8)"
+                  accessibilityLabel="Postal code"
+                  value={postalCode}
+                  onChangeText={(text) => setPostalCode(formatPostalCode(text))}
+                  onFocus={() => setPostalFocused(true)}
+                  onBlur={() => setPostalFocused(false)}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  autoComplete="postal-code"
+                  textContentType="postalCode"
+                  invalid={postalUnfinished}
+                />
+                {postalHint ? (
+                  <Text style={[styles.searchHint, postalUnfinished && { color: colors.danger }]} accessibilityLiveRegion="polite">
+                    {postalUnfinished ? 'Finish your postal code, like H3G 1M8.' : postalHint}
+                  </Text>
+                ) : null}
+              </View>
               <TextField
                 placeholder="Apartment / suite (optional)"
                 value={apartmentSuite}
@@ -446,6 +469,19 @@ export default function AddressScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      <ConfirmModal
+        visible={deleting !== null}
+        title="Delete this address?"
+        message={deleting ? `Are you sure you want to delete ${deleting.addressLine}?` : undefined}
+        confirmLabel="Delete address"
+        cancelLabel="Keep it"
+        destructive
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          if (deleting) void remove(deleting.id);
+          setDeleting(null);
+        }}
+      />
     </SafeAreaView>
   );
 }

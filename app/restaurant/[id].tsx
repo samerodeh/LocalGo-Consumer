@@ -19,6 +19,8 @@ import { CartNotice } from '../../src/components/CartNotice';
 import { DisplayText } from '../../src/components/DisplayText';
 import { RemoteImage } from '../../src/components/RemoteImage';
 import { IconButton } from '../../src/components/ui/IconButton';
+import { ConfirmModal } from '../../src/components/ConfirmModal';
+import { restaurantById } from '../../src/data/restaurants';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { MenuItemRow } from '../../src/components/menu/MenuItemRow';
@@ -147,16 +149,28 @@ export default function RestaurantMenuScreen() {
   const heroCutout = photoFit(restaurant?.heroImageURL ?? null) === 'contain';
   const quantityOf = (itemId: string) => lines.find((l) => l.item.id === itemId)?.quantity ?? 0;
   const isOpen = restaurant?.isOpen ?? false;
+  // One order comes from one restaurant, so ask before replacing another's cart.
+  const [switching, setSwitching] = useState<{ item: MenuItem; quantity: number; request?: ItemRequest } | null>(null);
+  const holdsOtherOrder = useCallback(() => {
+    const cart = useCartStore.getState();
+    return cart.lines.length > 0 && cart.restaurantID !== null && cart.restaurantID !== id;
+  }, [id]);
   const quickAdd = useCallback((item: MenuItem) => {
     if (!isOpen) { setClosedNotice(true); return; }
     // An item with required choices can't be added blind.
     if (needsChoices(item, useCartStore.getState().requests[item.id])) { setSelectedItem(item); return; }
+    if (holdsOtherOrder()) { setSwitching({ item, quantity: 1 }); return; }
     add(item, id);
-  }, [isOpen, add, id]);
+  }, [isOpen, add, id, holdsOtherOrder]);
   const removeOne = useCallback((item: MenuItem) => decrement(item), [decrement]);
   const openDetails = useCallback((item: MenuItem) => setSelectedItem(item), []);
   const saveItem = (item: MenuItem, quantity: number, request: ItemRequest) => {
     if (!isOpen) { setClosedNotice(true); return; }
+    if (quantity > 0 && holdsOtherOrder()) {
+      // Let the item sheet close before the question opens.
+      setTimeout(() => setSwitching({ item, quantity, request }), 350);
+      return;
+    }
     setRequest(item.id, request);
     if (quantity > 0) add(item, id, quantity);
   };
@@ -520,6 +534,23 @@ export default function RestaurantMenuScreen() {
         inCart={selectedItem ? quantityOf(selectedItem.id) : 0}
         onClose={() => setSelectedItem(null)}
         onSave={saveItem}
+      />
+      <ConfirmModal
+        visible={switching !== null}
+        title="Start a new order?"
+        message={`Your cart has food from ${restaurantById(useCartStore.getState().restaurantID ?? '')?.name ?? 'another restaurant'}. Each order comes from one restaurant, so adding this will empty your cart.`}
+        confirmLabel="Start new order"
+        cancelLabel="Keep my cart"
+        onCancel={() => setSwitching(null)}
+        onConfirm={() => {
+          if (!switching) return;
+          const cart = useCartStore.getState();
+          cart.clearRequests();
+          cart.clear();
+          if (switching.request) setRequest(switching.item.id, switching.request);
+          add(switching.item, id, switching.quantity);
+          setSwitching(null);
+        }}
       />
     </View>
   );

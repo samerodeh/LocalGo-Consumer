@@ -54,7 +54,7 @@ async function attemptPublish(
 
   const { lines, deliveryAddress } = input;
 
-  const dropoff = [deliveryAddress?.addressLine, deliveryAddress?.apartmentSuite]
+  const dropoff = [deliveryAddress?.addressLine, deliveryAddress?.apartmentSuite, deliveryAddress?.postalCode]
     .filter((part) => part && part.trim().length > 0)
     .join(', ');
 

@@ -11,7 +11,6 @@ import { useAddressStore, addressDisplayName } from '../../src/store/addressStor
 import { useOrderTracking } from '../../src/store/useOrderTracking';
 import { OrderTrackingStack } from '../../src/components/OrderTrackingStack';
 import { Avatar } from '../../src/components/ui/Avatar';
-import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { Icon } from '../../src/components/ui/Icon';
 import { SectionHeader } from '../../src/components/ui/SectionHeader';
@@ -29,8 +28,6 @@ import {
   categoryTiles, quickPicks, searchDishes, searchRestaurants, sortRestaurants, underPrice, type DishPick,
 } from '../../src/components/home/discovery';
 
-/** Filters only earn their space once there is something to filter. */
-const FILTERS_FROM = 4;
 const VALUE_PRICE = 8;
 
 export default function HomeScreen() {
@@ -39,9 +36,6 @@ export default function HomeScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [searchText, setSearchText] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const [openOnly, setOpenOnly] = useState(false);
-  const [quickOnly, setQuickOnly] = useState(false);
-  const [freeOnly, setFreeOnly] = useState(false);
   const [ratings, setRatings] = useState<Record<string, ReviewSummary>>({});
   // Opens on the last known restaurants; the server's answer replaces them.
   const [directory, setDirectory] = useState<Restaurant[]>(() => knownMerchants().map(merchantListing));
@@ -91,18 +85,13 @@ export default function HomeScreen() {
   const picks = useMemo(() => quickPicks(10, listed), [listed]);
   const value = useMemo(() => underPrice(VALUE_PRICE, 10, listed, picks), [listed, picks]);
   const single = listed.length === 1 ? listed[0] : null;
-  const showFilters = listed.length >= FILTERS_FROM;
 
   const query = searchText.trim() || category || '';
-  const searching = query.length > 0 || openOnly || quickOnly || freeOnly;
-  const filtered = useMemo(() => listed.filter((merchant) =>
-    (!openOnly || merchant.isOpen) &&
-    (!quickOnly || (merchant.deliveryEtaMinutes != null && merchant.deliveryEtaMinutes <= 30)) &&
-    (!freeOnly || merchant.deliveryFeeCents === 0)), [listed, openOnly, quickOnly, freeOnly]);
-  const restaurantResults = useMemo(() => searchRestaurants(query, filtered), [query, filtered]);
-  const dishResults = useMemo(() => (query ? searchDishes(query, 24, filtered) : []), [query, filtered]);
+  const searching = query.length > 0;
+  const restaurantResults = useMemo(() => searchRestaurants(query, listed), [query, listed]);
+  const dishResults = useMemo(() => (query ? searchDishes(query, 24, listed) : []), [query, listed]);
   const clearDiscovery = () => {
-    setSearchText(''); setCategory(null); setOpenOnly(false); setQuickOnly(false); setFreeOnly(false);
+    setSearchText(''); setCategory(null);
   };
 
   const openRestaurant = (id: string, params: { item?: string; category?: string } = {}) => {
@@ -199,14 +188,6 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
 
-        {showFilters ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            <Chip label="Open now" active={openOnly} onPress={() => setOpenOnly((v) => !v)} />
-            <Chip label="30 min or less" active={quickOnly} onPress={() => setQuickOnly((v) => !v)} />
-            <Chip label="Free delivery" active={freeOnly} onPress={() => setFreeOnly((v) => !v)} />
-          </ScrollView>
-        ) : null}
-
         <View style={{ marginTop: space.xl }}>
           <CategoryRail
             tiles={tiles}
@@ -225,7 +206,7 @@ export default function HomeScreen() {
         {searching ? (
           <>
             <SectionHeader
-              title={query ? `Results for \u201C${query}\u201D` : 'Filtered restaurants'}
+              title={`Results for \u201C${query}\u201D`}
               actionLabel="Clear"
               onAction={clearDiscovery}
               style={styles.section}
@@ -233,7 +214,7 @@ export default function HomeScreen() {
             {dishResults.length === 0 && restaurantResults.length === 0 ? (
               <View style={{ paddingTop: space.xxl }}>
                 <EmptyState icon="search" title="No matches"
-                  body={query ? `Nothing matches \u201C${query}\u201D. Try a dish name, like shawarma.` : 'No restaurants match these filters right now.'}
+                  body={`Nothing matches \u201C${query}\u201D. Try a dish name, like shawarma.`}
                   actionLabel="Clear search" onAction={clearDiscovery} />
               </View>
             ) : null}
@@ -310,7 +291,6 @@ const makeStyles = (colors: ThemePalette) =>
     },
     section: { marginTop: space.xxxl, marginBottom: space.md },
     shelf: { paddingHorizontal: space.lg, gap: space.md },
-    chips: { paddingHorizontal: space.lg, gap: space.sm, paddingTop: space.md },
     locateCard: {
       flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md,
       marginHorizontal: space.lg, marginTop: space.lg, padding: space.lg,

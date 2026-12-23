@@ -1,3 +1,4 @@
+import { formatPostalCode } from './postalCode';
 // Montreal street-address search and reverse geocoding via Photon (OpenStreetMap).
 // The public endpoint is used sparingly: the UI debounces and cancels searches.
 
@@ -50,7 +51,7 @@ function toResult(f: PhotonFeature): GeoResult | null {
   return {
     label,
     addressLine,
-    postalCode: p.postcode ?? '',
+    postalCode: formatPostalCode(p.postcode ?? ''),
     city,
     latitude,
     longitude,

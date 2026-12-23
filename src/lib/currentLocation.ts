@@ -1,6 +1,7 @@
 // "Use my current location": permission, a quick fix, a sharper one if needed,
 // then the closest real street addresses. A phone is often 20 to 60 m off, so
 // the customer confirms the building instead of being told it failed.
+import { formatPostalCode } from './postalCode';
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { DELIVERY_ZONE, distanceKm, isInDeliveryZone } from './deliveryZone';
@@ -91,7 +92,7 @@ async function deviceAddress(fix: Fix): Promise<GeoResult[]> {
     const city = place.city ?? '';
     if (!place.streetNumber || !place.street || !/^montr[eé]al$/i.test(city)) return [];
     const addressLine = `${place.streetNumber} ${place.street}`;
-    return [{ addressLine, city, postalCode: place.postalCode ?? '', latitude: fix.latitude, longitude: fix.longitude,
+    return [{ addressLine, city, postalCode: formatPostalCode(place.postalCode ?? ''), latitude: fix.latitude, longitude: fix.longitude,
       label: [addressLine, city, place.postalCode].filter(Boolean).join(', ') }];
   });
 }

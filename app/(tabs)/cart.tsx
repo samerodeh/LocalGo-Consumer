@@ -10,6 +10,8 @@ import { GradientButton } from '../../src/components/GradientButton';
 import { RemoteImage } from '../../src/components/RemoteImage';
 import { CartNotice } from '../../src/components/CartNotice';
 import { ConfirmModal } from '../../src/components/ConfirmModal';
+import { BottomSheet } from '../../src/components/ui/BottomSheet';
+import { PressableScale } from '../../src/components/ui/PressableScale';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { QuantityStepper } from '../../src/components/ui/QuantityStepper';
@@ -17,7 +19,7 @@ import { needsChoices, optionsFor, requestText } from '../../src/data/itemOption
 import { alTaib, restaurantById } from '../../src/data/restaurants';
 import { itemFit } from '../../src/components/ui/photoFit';
 import { useCartStore } from '../../src/store/cartStore';
-import { useAddressStore } from '../../src/store/addressStore';
+import { useAddressStore, addressDisplayName } from '../../src/store/addressStore';
 import { useAuthStore } from '../../src/store/authStore';
 import { serverCartEnabled } from '../../src/lib/serverCart';
 import { placeOrder } from '../../src/lib/placeOrder';
@@ -45,7 +47,12 @@ export default function CartScreen() {
   const requests = useCartStore((s) => s.requests);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const defaultAddress = useAddressStore((s) => s.defaultAddress);
+  const savedAddresses = useAddressStore((s) => s.allAddresses);
+  const mainAddress = useAddressStore((s) => s.defaultAddress);
+  // The address for this order only; null follows the customer's main address.
+  const [orderAddressId, setOrderAddressId] = useState<string | null>(null);
+  const [choosingAddress, setChoosingAddress] = useState(false);
+  const deliverTo = savedAddresses.find((a) => a.id === orderAddressId) ?? mainAddress;
   const currentUser = useAuthStore((s) => s.currentUser);
 
   const [processing, setProcessing] = useState(false);
@@ -63,8 +70,13 @@ export default function CartScreen() {
   }, [tipPercent, customTip, subtotal]);
 
   const total = round2(subtotal + deliveryFee + tip);
-  const hasValidLocation = isValidDeliveryLocation(defaultAddress);
-  const openAddressForm = () => router.push({ pathname: '/address', params: { add: '1', locate: '1' } });
+  const hasValidLocation = isValidDeliveryLocation(deliverTo);
+  const openAddressForm = () => {
+    // A newly added address becomes the main one, so follow it.
+    setOrderAddressId(null);
+    setChoosingAddress(false);
+    router.push({ pathname: '/address', params: { add: '1', from: 'cart', ...(savedAddresses.length ? {} : { locate: '1' }) } });
+  };
 
   // Checkout is gated on a verified delivery location: no valid address, no
   // confirm dialog — the user is routed to the Address screen instead.
@@ -80,7 +92,7 @@ export default function CartScreen() {
       return;
     }
     setProblem(null);
-    if (!isValidDeliveryLocation(useAddressStore.getState().defaultAddress)) {
+    if (!isValidDeliveryLocation(deliverTo)) {
       openAddressForm();
       return;
     }
@@ -89,7 +101,7 @@ export default function CartScreen() {
 
   const submitOrder = async () => {
     if (lines.length === 0 || processing) return;
-    const deliveryAddress = useAddressStore.getState().defaultAddress;
+    const deliveryAddress = deliverTo;
     if (!isValidDeliveryLocation(deliveryAddress)) {
       openAddressForm();
       return;
@@ -111,6 +123,7 @@ export default function CartScreen() {
     setProcessing(false);
     if (useAuthStore.getState().currentUser?.email !== currentUser?.email) return;
     if (result.ok) {
+      setOrderAddressId(null);
       // Paid but undispatched: the money is gone, so this must never look like
       // a failure the user should retry. The confirmation screen says so.
       // Replace (not push) so the hardware back button can't return to the
@@ -241,11 +254,11 @@ export default function CartScreen() {
         <Text style={styles.cardTitle}>Delivery</Text>
         <Pressable
           style={[styles.card, styles.addressCard]}
-          onPress={() => router.push('/address')}
+          onPress={() => (savedAddresses.length > 0 ? setChoosingAddress(true) : openAddressForm())}
           accessibilityRole="button"
           accessibilityLabel={
-            hasValidLocation && defaultAddress
-              ? `Deliver to ${defaultAddress.addressLine}. Change`
+            hasValidLocation && deliverTo
+              ? `Deliver to ${deliverTo.addressLine}. Change`
               : 'Add a delivery address'
           }
         >
@@ -266,13 +279,13 @@ export default function CartScreen() {
               style={[styles.addressTitle, !hasValidLocation && { color: colors.danger }]}
               numberOfLines={1}
             >
-              {hasValidLocation && defaultAddress
-                ? defaultAddress.addressLine
+              {hasValidLocation && deliverTo
+                ? deliverTo.addressLine
                 : 'Add a delivery address'}
             </Text>
             <Text style={styles.addressSub} numberOfLines={1}>
-              {hasValidLocation && defaultAddress
-                ? defaultAddress.deliveryPreference
+              {hasValidLocation && deliverTo
+                ? deliverTo.deliveryPreference
                 : 'Needed before you can place your order'}
             </Text>
           </View>
@@ -351,12 +364,46 @@ export default function CartScreen() {
       {/* Lifted clear of the summary/checkout bar below. */}
       {/* <GoerFab bottomOffset={210} /> */}
 
+      <BottomSheet visible={choosingAddress} onClose={() => setChoosingAddress(false)}>
+        <DisplayText size={28} weight="bold" accessibilityRole="header">Deliver this order to</DisplayText>
+        <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ paddingVertical: space.md }}>
+          {savedAddresses.map((address) => {
+            const chosen = address.id === deliverTo?.id;
+            return (
+              <PressableScale
+                key={address.id}
+                haptic
+                style={[styles.pick, chosen && { borderColor: colors.orange }]}
+                onPress={() => { setOrderAddressId(address.id); setProblem(null); setChoosingAddress(false); }}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: chosen }}
+                accessibilityLabel={`${addressDisplayName(address)}, ${address.addressLine}`}
+              >
+                <Icon name={address.personalLabel === 'Work' ? 'briefcase' : address.personalLabel === 'Home' ? 'home' : 'location'}
+                  size={18} color={chosen ? colors.orange : colors.navy} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.addressTitle}>{addressDisplayName(address)}</Text>
+                  <Text style={styles.addressSub} numberOfLines={1}>
+                    {[address.addressLine, address.apartmentSuite, address.postalCode].filter(Boolean).join(', ')}
+                  </Text>
+                </View>
+                {chosen ? <Icon name="checkmark-circle" size={22} color={colors.orange} /> : null}
+              </PressableScale>
+            );
+          })}
+        </ScrollView>
+        <PressableScale style={styles.pickNew} onPress={openAddressForm} accessibilityRole="button">
+          <Icon name="add" size={18} color={colors.orangeDark} />
+          <Text style={styles.pickNewText}>Add a new address</Text>
+        </PressableScale>
+      </BottomSheet>
+
       <ConfirmModal
         visible={confirmVisible}
         title="Place your order?"
         message={`You're about to order ${lines.reduce((n, l) => n + l.quantity, 0)} item${
           lines.reduce((n, l) => n + l.quantity, 0) === 1 ? '' : 's'
-        } for $${total.toFixed(2)} (incl. $${tip.toFixed(2)} tip). Continue?`}
+        } for $${total.toFixed(2)} (incl. $${tip.toFixed(2)} tip), delivered to ${deliverTo?.addressLine ?? 'your address'}.`}
         confirmLabel="Yes, Order"
         cancelLabel="Not yet"
         onCancel={() => setConfirmVisible(false)}
@@ -444,6 +491,12 @@ const makeStyles = (colors: ThemePalette) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    pick: {
+      flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, marginBottom: space.sm,
+      borderRadius: radius.lg, borderWidth: 2, borderColor: colors.gray200,
+    },
+    pickNew: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, height: 48 },
+    pickNewText: { fontSize: 15, fontWeight: '700', color: colors.orangeDark },
     addressTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
     addressSub: { fontSize: 13, color: colors.textLight, marginTop: 2 },
     tipSub: { fontSize: 13, color: colors.textLight },

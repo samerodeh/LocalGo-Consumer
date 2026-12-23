@@ -10,9 +10,14 @@ function loadGeocoding(features, urls) {
   const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
+  const postal = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../../src/lib/postalCode.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText, { exports: postal });
   const exports = {};
   vm.runInNewContext(code, {
     exports,
+    require: () => postal,
     URLSearchParams,
     AbortController,
     setTimeout,

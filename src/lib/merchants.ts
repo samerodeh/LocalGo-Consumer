@@ -134,11 +134,16 @@ export async function saveAdminMerchant(id: string, edit: {
 const DIRECTORY_KEY = 'localgo.directory.v1';
 let directory: PublishedMerchant[] | null = null;
 
-/** Al Taib as published today, so a first launch or a sleeping server still
- *  opens on a real restaurant. Replaced by the server's answer when it lands. */
+/** The restaurants as published today, so a first launch or a sleeping server still
+ *  opens on real restaurants. Replaced by the server's answer when it lands. */
 const BUNDLED: PublishedMerchant[] = [{
   id: 'al-taib', name: 'Al Taib', cuisine: 'Boulangerie & Grills', address: '2125 Guy St, Montreal, QC',
   merchant_type: 'restaurant', local_business_opt_in: false, opening_hours: null, is_open: true,
+  delivery_eta_minutes: 40, delivery_fee_cents: 500,
+}, {
+  id: 'chateau-kabab', name: 'Château Kabab', cuisine: 'Persian & Iraqi Grill', address: '2140 Rue Guy, Montreal, QC',
+  merchant_type: 'restaurant', local_business_opt_in: false, is_open: true,
+  opening_hours: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => [day, [{ open: '11:00', close: '23:30' }]])),
   delivery_eta_minutes: 40, delivery_fee_cents: 500,
 }];
 
