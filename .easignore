@@ -64,10 +64,12 @@ yarn-error.*
 # FastAPI backend — deployed separately to Render, not bundled into the app.
 # Excluding the whole directory keeps the tarball small and keeps backend
 # secrets away from the build servers entirely.
-backend/
+/backend/
 
 # Goer is a separately deployed Python service, not part of the Expo app.
-goer/
+# Leading slash matters: without it this also drops src/goer and
+# src/components/goer, and the build fails.
+/goer/
 
 # Docs and release paperwork — not part of the app
 LIST.md
