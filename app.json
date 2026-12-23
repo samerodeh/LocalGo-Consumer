@@ -2,7 +2,7 @@
   "expo": {
     "name": "LocalGO",
     "slug": "LocalGOConsumerRN",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "localgo",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -24,7 +24,7 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "versionCode": 1
+      "versionCode": 10
     },
     "web": {
       "favicon": "./assets/favicon.png"
