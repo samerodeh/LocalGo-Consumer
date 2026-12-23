@@ -34,6 +34,7 @@ from ..cart.checkout import CheckoutRepository
 from ..cart.models import CartError
 from ..cart.payment_binding import verify_intent
 from .merchants import published_restaurant_identity
+from ..restaurant_flow import tablet_settings
 
 router = APIRouter()
 
@@ -141,6 +142,7 @@ class VerifiedPayment:
     merchant_id: str
     items: list[OrderItem]
     quote: pricing.Quote
+    held: bool = False
 
 
 def _verify_payment(order_id: str, body: PlaceOrderBody, customer_id: str | None = None) -> VerifiedPayment | None:
@@ -169,7 +171,8 @@ def _verify_payment(order_id: str, body: PlaceOrderBody, customer_id: str | None
         print(f"[orders] intent lookup failed: {type(exc).__name__}: {exc}")
         raise HTTPException(402, "That payment could not be verified.") from None
 
-    if intent.status != "succeeded":
+    held = intent.status == "requires_capture"
+    if intent.status != "succeeded" and not held:
         raise HTTPException(402, f"That payment did not complete (status: {intent.status}).")
 
     # Binds one intent to one order. Without this, a single successful charge
@@ -185,6 +188,9 @@ def _verify_payment(order_id: str, body: PlaceOrderBody, customer_id: str | None
         metadata = raw_metadata
     else:
         metadata = raw_metadata.to_dict()
+
+    if held and metadata.get("capture") != "manual":
+        raise HTTPException(402, "That payment did not complete.")
 
     if metadata.get("app") == "localgo-server-cart":
         raise HTTPException(503, "Server-cart payments must be reconciled with server cart checkout enabled.")
@@ -216,6 +222,7 @@ def _verify_payment(order_id: str, body: PlaceOrderBody, customer_id: str | None
         items=[OrderItem(id=line.item_id, name=line.name, quantity=line.quantity)
                for line in quote.lines],
         quote=quote,
+        held=held,
     )
 
 
@@ -237,6 +244,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
     # payment never produces a row the drivers can see.
     checkout = None
     checkout_repository = None
+    held = False
     priced_quote: pricing.Quote | None = None
     # Item names and prices are replaced by the verified quote below; the
     # customer's notes are carried across by product id.
@@ -273,6 +281,7 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         customer = await require_customer(authorization) if config.STRIPE_CONFIGURED else None
         verified_payment = _verify_payment(order_id, body, str(customer.user_id) if customer else None)
         priced_quote = verified_payment.quote if verified_payment else None
+        held = bool(verified_payment and verified_payment.held)
         charged_total = verified_payment.amount_dollars if verified_payment else None
         merchant_id = verified_payment.merchant_id if verified_payment else None
         # A client cannot relabel a paid cart as another restaurant. Merchant
@@ -324,6 +333,13 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         "items": [_item_label(i) for i in body.items],
     }
 
+    # A restaurant on a tablet must accept before any driver sees the order.
+    on_tablet = bool((await tablet_settings(merchant_id)).get("uses_tablet"))
+    if on_tablet or held:
+        row["restaurant_status"] = "new"
+        row["restaurant_status_at"] = datetime.now(timezone.utc).isoformat()
+        row["payment_state"] = "held" if held else ("charged" if priced_quote else None)
+
     res = await client.post(
         f"{REST_URL}/orders",
         headers=headers(service=True, prefer="return=minimal"),
@@ -355,7 +371,10 @@ async def place_order(body: PlaceOrderBody, authorization: str | None = Header(d
         except CartError as exc:
             raise HTTPException(exc.status, {"code": exc.code, "message": exc.message}) from None
 
-    # Alert the drivers — best-effort, never fails the order.
+    # Alert the drivers — best-effort, never fails the order. With a tablet
+    # they are alerted when the restaurant accepts.
+    if "restaurant_status" in row:
+        return {"id": order_id, "order_number": order_number}
     try:
         await send_notification(NotifyBody(orderId=order_id, kind="new_order"))
     except Exception as exc:  # noqa: BLE001
@@ -417,6 +436,9 @@ def _map_row(row: dict[str, Any], overlay: dict[str, Any] | None) -> dict[str, A
         "customerId": row.get("customer_id"),
         "createdAt": row["created_at"],
         "items": row.get("items") or [],
+        "restaurantStatus": row.get("restaurant_status"),
+        "readyAt": row.get("restaurant_status_at") if row.get("restaurant_status") == "ready" else None,
+        "prepMinutes": row.get("prep_minutes"),
     }
 
 
@@ -451,7 +473,9 @@ async def order_feed(authorization: str | None = Header(default=None)):
     overlay_rows = overlay_res.json()
     overlay = {r["order_id"]: r for r in overlay_rows}
 
-    return {"orders": [_map_row(r, overlay.get(r["id"])) for r in orders_res.json()]}
+    # Drivers only see an order once the restaurant has accepted it.
+    return {"orders": [_map_row(r, overlay.get(r["id"])) for r in orders_res.json()
+                       if r.get("restaurant_status") in (None, "preparing", "ready")]}
 
 
 @router.post("/orders/{order_id}/accept")

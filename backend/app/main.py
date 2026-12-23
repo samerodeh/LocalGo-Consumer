@@ -15,13 +15,17 @@ Supabase Auth JWT so every RLS policy applies unchanged.
 Run:  uvicorn app.main:app --host 0.0.0.0 --port 8000   (from backend/)
 """
 
+import asyncio
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .routers import account, cart, catalog, commercial, driver, goer, merchants, notify, orders, password_reset, payments, reviews, session, support
+from .restaurant_flow import run_sweeper
+from .routers import account, cart, catalog, commercial, driver, goer, merchants, notify, orders, password_reset, payments, restaurant, reviews, session, support
 
 
 @asynccontextmanager
@@ -48,7 +52,9 @@ async def lifespan(app: FastAPI):
             build_index()
         except Exception as exc:
             print(f"[startup] Goer RAG index unavailable ({type(exc).__name__}: {exc})")
+    sweeper = asyncio.create_task(run_sweeper())
     yield
+    sweeper.cancel()
 
 
 app = FastAPI(title="LocalGO Backend", version="1.1.0", lifespan=lifespan)
@@ -76,6 +82,11 @@ app.include_router(reviews.router)
 app.include_router(support.router)
 app.include_router(commercial.router)
 app.include_router(merchants.router)
+app.include_router(restaurant.router)
+
+# The restaurant tablet app: static files served by this same service.
+app.mount("/restaurant", StaticFiles(directory=Path(__file__).resolve().parent.parent / "restaurant_web", html=True),
+          name="restaurant")
 
 
 @app.get("/health")

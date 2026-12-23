@@ -106,3 +106,6 @@ STRIPE_CONFIGURED = bool(STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY)
 
 # Public courier support contact; never included in authentication decisions.
 DRIVER_SUPPORT_EMAIL = os.getenv("DRIVER_SUPPORT_EMAIL", "samerodeh.dev@gmail.com").strip()
+
+# Supabase user ids to push when a restaurant does not answer (comma separated).
+ALERT_USER_IDS = [v.strip() for v in _env("LOCALGO_ALERT_USER_IDS").split(",") if v.strip()]

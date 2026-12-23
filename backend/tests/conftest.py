@@ -107,3 +107,12 @@ class FakeIntent:
 @pytest.fixture
 def order_id():
     return "e0e1c0de-0000-4000-8000-000000000001"
+
+
+@pytest.fixture(autouse=True)
+def no_tablet(monkeypatch):
+    """Restaurants are not on a tablet unless a test says so."""
+    from unittest.mock import AsyncMock
+    from app.routers import orders, payments
+    monkeypatch.setattr(orders, "tablet_settings", AsyncMock(return_value={"uses_tablet": False}))
+    monkeypatch.setattr(payments, "check_can_order", AsyncMock(return_value=False))

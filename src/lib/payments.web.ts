@@ -109,7 +109,8 @@ function presentPaymentDialog(stripe: Stripe, quote: PaymentQuote): Promise<PayO
           return;
         }
         const status = result.paymentIntent?.status;
-        if (status === 'succeeded') {
+        // requires_capture: the card is held until the restaurant accepts.
+        if (status === 'succeeded' || status === 'requires_capture') {
           finish({ status: 'succeeded', paymentIntentId: quote.paymentIntentId, quote });
         } else if (status === 'processing') {
           finish({ status: 'failed', message: 'Payment is still processing. Reconcile this same checkout shortly.' });

@@ -116,7 +116,7 @@ function RootNavigator() {
       const orderId = typeof data.orderId === 'string' ? data.orderId : null;
       if (!orderId) return;
       const kind = data.kind as NotifyKind | undefined;
-      if (kind && ORDER_PROGRESS_KINDS.includes(kind)) {
+      if ((kind && ORDER_PROGRESS_KINDS.includes(kind)) || data.kind === 'restaurant_update') {
         // Refresh first: the push is the notice that something changed, and the
         // screen it opens should already show it.
         void syncDeliveryStatus();

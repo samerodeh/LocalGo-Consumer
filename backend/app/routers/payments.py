@@ -28,7 +28,9 @@ from ..auth import require_customer
 from ..cart.checkout import CheckoutRepository
 from ..cart.models import CartError
 
-from .. import config, pricing
+from .. import config
+from .. import pricing
+from ..restaurant_flow import check_can_order
 from ..menu_catalog import effective_catalog
 from ..postgrest import REST_URL, client, headers
 from ..rate_limit import rate_limited
@@ -90,6 +92,8 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
         # priceable. Same status the delivery-location gate uses.
         raise HTTPException(422, str(exc)) from None
     await require_orderable(merchant_id)
+    # A restaurant on a tablet: hold the money, charge when it accepts.
+    hold = await check_can_order(merchant_id, [i.id for i in body.items])
 
     customer_id = str(customer.user_id)
 
@@ -101,6 +105,8 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
         "customer_id": customer_id,
         "app": "localgo-consumer",
     }
+    if hold:
+        metadata["capture"] = "manual"
 
     try:
         intent = stripe.PaymentIntent.create(
@@ -108,6 +114,7 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
             currency=quote.currency,
             metadata=metadata,
             automatic_payment_methods={"enabled": True},
+            **({"capture_method": "manual"} if hold else {}),
             # Same order id => same intent. Protects against double-taps and
             # retries after a dropped response.
             idempotency_key=f"localgo-order-{body.order_id}",
@@ -130,6 +137,8 @@ async def create_intent(body: IntentBody, authorization: str | None = Header(def
         "publishable_key": config.STRIPE_PUBLISHABLE_KEY,
         "client_secret": intent.client_secret,
         "payment_intent_id": intent.id,
+        # Lets a retried checkout skip the payment sheet for a hold already placed.
+        **({"payment_status": "succeeded"} if hold and intent.status == "requires_capture" else {}),
         "currency": quote.currency,
         "subtotal_cents": quote.subtotal_cents,
         "delivery_fee_cents": quote.delivery_fee_cents,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Icon } from '../../src/components/ui/Icon';
@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { elevation, radius, space } from '../../src/theme/theme';
 import { useTheme, type ThemePalette } from '../../src/theme/ThemeContext';
 import { DisplayText } from '../../src/components/DisplayText';
+import { RestaurantStatusCard } from '../../src/components/RestaurantStatusCard';
 import { OrderReceipt } from '../../src/components/OrderReceipt';
 import { OrderReviewCard } from '../../src/components/OrderReviewCard';
 import { GradientButton } from '../../src/components/GradientButton';
@@ -84,6 +85,10 @@ export default function OrderDetailScreen() {
   const syncCloudHistory = useOrdersStore((s) => s.syncCloudHistory);
   const order = useMemo(() => orders.find((o) => o.id === id), [orders, id]);
 
+  const [kitchen, setKitchen] = useState<string | null>(null);
+  // Until the restaurant accepts there is no driver to track.
+  const noDriverYet = kitchen !== null && !['preparing', 'ready'].includes(kitchen);
+
   // A push can open this screen straight from a cold start, before the store
   // has caught up with what the driver did.
   useEffect(() => {
@@ -131,6 +136,8 @@ export default function OrderDetailScreen() {
           ) : null}
         </View>
 
+        <RestaurantStatusCard orderId={order.id} onState={setKitchen} />
+
         {needsPickupFollowUp(order) ? (
           <View style={styles.followUpCard}>
             <Icon name="information-circle-outline" size={22} color={colors.navy} />
@@ -143,7 +150,7 @@ export default function OrderDetailScreen() {
           </View>
         ) : null}
 
-        {needsDriverFollowUp(order) ? (
+        {!noDriverYet && needsDriverFollowUp(order) ? (
           <View style={styles.followUpCard}>
             <Icon name="information-circle-outline" size={22} color={colors.navy} />
             <View style={styles.followUpText}>
@@ -155,7 +162,7 @@ export default function OrderDetailScreen() {
           </View>
         ) : null}
 
-        <DeliveryTimeline order={order} styles={styles} colors={colors} />
+        {noDriverYet ? null : <DeliveryTimeline order={order} styles={styles} colors={colors} />}
 
         {/* The driver's pickup photo. */}
         {order.pickupPhotoURL ? (

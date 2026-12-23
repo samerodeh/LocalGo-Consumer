@@ -107,9 +107,23 @@ export default function RestaurantMenuScreen() {
   const itemCount = useCartStore((s) => s.itemCount());
   const subtotal = useCartStore((s) => s.subtotal());
 
+  // Sold-out items and a paused kitchen, set from the restaurant's tablet.
+  const [availability, setAvailability] = useState<{ pausedUntil: string | null; soldOut: string[] }>(
+    { pausedUntil: null, soldOut: [] });
+  useEffect(() => {
+    let active = true;
+    setAvailability({ pausedUntil: null, soldOut: [] });
+    if (!API_URL) return;
+    void fetch(`${API_URL}/v1/merchants/${encodeURIComponent(id)}/availability`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (active && Array.isArray(data?.soldOut)) setAvailability(data); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [id]);
   const restaurantMenuItems = useMemo(
-    () => (restaurant ? menuItemsForRestaurant(restaurant.id) : []),
-    [restaurant, menuRevision],
+    () => (restaurant ? menuItemsForRestaurant(restaurant.id)
+      .filter((item) => !availability.soldOut.includes(item.id)) : []),
+    [restaurant, menuRevision, availability],
   );
   const categories = useMemo(() => (restaurant?.hasMenu ? menuCategoriesForRestaurant(restaurant.id) : []),
     [restaurant, menuRevision]);
@@ -350,6 +364,9 @@ export default function RestaurantMenuScreen() {
           <CartNotice />
           {!restaurant.isOpen ? <Text style={{ color: colors.navy, marginTop: space.md, fontWeight: '700' }}>
             Closed right now. You can browse the menu and return during opening hours.
+          </Text> : null}
+          {availability.pausedUntil ? <Text style={{ color: colors.navy, marginTop: space.md, fontWeight: '700' }}>
+            This restaurant has paused orders for now. You can browse and order a little later.
           </Text> : null}
           {closedNotice ? <Text style={{ color: colors.navy, marginTop: space.sm }}>
             Ordering is unavailable while this restaurant is closed.

@@ -10,6 +10,8 @@ import { useAuthStore } from '../../src/store/authStore';
 import { useAddressStore, addressDisplayName } from '../../src/store/addressStore';
 import { useOrderTracking } from '../../src/store/useOrderTracking';
 import { OrderTrackingStack } from '../../src/components/OrderTrackingStack';
+import { RestaurantStatusCard } from '../../src/components/RestaurantStatusCard';
+import { useOrdersStore } from '../../src/store/ordersStore';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { Icon } from '../../src/components/ui/Icon';
@@ -46,6 +48,11 @@ export default function HomeScreen() {
   const defaultAddress = useAddressStore((s) => s.defaultAddress);
   const addressesReady = useAddressStore((s) => s.isHydrated);
   const { orders: activeOrders, dismiss } = useOrderTracking();
+  // Recent orders no driver has taken yet: the restaurant may still need an answer.
+  const allOrders = useOrdersStore((s) => s.orders);
+  const waitingOrders = useMemo(() => allOrders.filter((o) => o.status !== 'Cancelled' &&
+    (o.deliveryStatus === null || o.deliveryStatus === 'available') &&
+    Date.now() - new Date(o.placedAt).getTime() < 60 * 60 * 1000).slice(0, 3), [allOrders]);
 
   const loadDirectory = useCallback(async () => {
     try {
@@ -200,6 +207,14 @@ export default function HomeScreen() {
             }}
           />
         </View>
+
+        {waitingOrders.length > 0 ? (
+          <View style={{ marginTop: space.xxl, marginHorizontal: space.lg, gap: space.md }}>
+            {waitingOrders.map((order) => (
+              <RestaurantStatusCard key={order.id} orderId={order.id} orderNumber={order.orderNumber} />
+            ))}
+          </View>
+        ) : null}
 
         <OrderTrackingStack orders={activeOrders} onDismiss={dismiss} />
 

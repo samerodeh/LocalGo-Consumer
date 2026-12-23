@@ -52,6 +52,10 @@ interface OrdersState {
    *  sync, the realtime tracking feed, and dispatch handing back the order
    *  number. Undefined fields are left alone; a no-op change doesn't re-render. */
   updateFromServer: (orderId: string, patch: ServerOrderPatch) => void;
+  /** The restaurant or the customer cancelled it. */
+  markCancelled: (orderId: string) => void;
+  /** Unavailable items were taken off and the card charged for the rest. */
+  keepItems: (orderId: string, itemIds: string[], subtotalCents: number, totalCents: number) => void;
   byId: (id: string) => OrderRecord | undefined;
 }
 
@@ -268,6 +272,24 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
       new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime());
     set({ orders, recentRestaurants: deriveRecent(orders) });
     await saveOrders(email, orders);
+  },
+
+  markCancelled: (orderId) => {
+    if (!get().orders.some((o) => o.id === orderId && o.status !== 'Cancelled')) return;
+    const orders = get().orders.map((o) => o.id === orderId ? { ...o, status: 'Cancelled' as const } : o);
+    set({ orders });
+    const email = get().ownerEmail;
+    if (email) void saveOrders(email, orders);
+  },
+
+  keepItems: (orderId, itemIds, subtotalCents, totalCents) => {
+    const order = get().orders.find((o) => o.id === orderId);
+    if (!order || (order.totalCents === totalCents && order.items.every((i) => itemIds.includes(i.menuItemID)))) return;
+    const orders = get().orders.map((o) => o.id === orderId
+      ? { ...o, items: o.items.filter((i) => itemIds.includes(i.menuItemID)), subtotalCents, totalCents } : o);
+    set({ orders });
+    const email = get().ownerEmail;
+    if (email) void saveOrders(email, orders);
   },
 
   updateFromServer: (orderId, patch) => {
