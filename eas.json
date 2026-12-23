@@ -9,7 +9,7 @@
       "distribution": "internal",
       "environment": "development",
       "env": {
-        "EXPO_PUBLIC_SERVER_CART_ENABLED": "true"
+        "EXPO_PUBLIC_SERVER_CART_ENABLED": "false"
       },
       "android": {
         "buildType": "apk"
