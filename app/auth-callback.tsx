@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
-import * as Linking from 'expo-linking';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../src/store/authStore';
 import { useTheme } from '../src/theme/ThemeContext';
@@ -9,26 +8,36 @@ import { DisplayText } from '../src/components/DisplayText';
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
-  const url = Linking.useURL();
+  // The app is already open when Google sends the customer back, so the link
+  // event fires before this screen exists and Linking never replays it. The
+  // router puts the link's query in the route params, cold start or warm.
+  const params = useLocalSearchParams<{ code?: string; error?: string }>();
+  const code = Platform.OS === 'web' ? null : params.code ?? null;
+  const denied = Platform.OS !== 'web' && Boolean(params.error);
   const completeSocialSignIn = useAuthStore((s) => s.completeSocialSignIn);
   const { colors } = useTheme();
   const handled = useRef<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const callback = url ?? (Platform.OS === 'web' ? window.location.href : null);
-    const finish = (link: string | null) => {
-      if (!link || handled.current === link) return;
-      handled.current = link;
-      if (Platform.OS === 'web') window.history.replaceState(null, '', '/auth-callback');
-      void completeSocialSignIn(link).then((ok) => {
-        if (ok) router.replace('/(tabs)');
-        else setFailed(true);
-      });
-    };
-    if (callback) finish(callback);
-    else void Linking.getInitialURL().then(finish);
-  }, [url, completeSocialSignIn, router]);
+    const link = Platform.OS === 'web'
+      ? window.location.href
+      : code ? `localgo://auth-callback?code=${encodeURIComponent(code)}` : null;
+    if (denied) setFailed(true);
+    if (!link || handled.current) return;
+    handled.current = link;
+    if (Platform.OS === 'web') window.history.replaceState(null, '', '/auth-callback');
+    void completeSocialSignIn(link).then((ok) => {
+      if (ok) router.replace('/(tabs)');
+      else setFailed(true);
+    });
+  }, [code, denied, completeSocialSignIn, router]);
+
+  // Never leave the customer on a spinner with no way out.
+  useEffect(() => {
+    const timer = setTimeout(() => setFailed(true), 20000);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.offWhite, justifyContent: 'center', alignItems: 'center', padding: 28 }}>
