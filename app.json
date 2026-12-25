@@ -59,6 +59,12 @@
         "projectId": "840af6f4-0f2d-46dd-9078-2e5899d1068d"
       }
     },
-    "owner": "samerodeh"
+    "owner": "samerodeh",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/840af6f4-0f2d-46dd-9078-2e5899d1068d"
+    }
   }
 }

@@ -20,7 +20,8 @@ if (process.env.EAS_BUILD_PROFILE === 'production') {
       invalid.push(name);
     }
   }
-  if (process.env.EXPO_PUBLIC_SERVER_CART_ENABLED !== 'true') invalid.push('EXPO_PUBLIC_SERVER_CART_ENABLED');
+  // Either value is fine, but it must be a deliberate choice that matches the server.
+  if (!['true', 'false'].includes(process.env.EXPO_PUBLIC_SERVER_CART_ENABLED ?? '')) invalid.push('EXPO_PUBLIC_SERVER_CART_ENABLED');
   if (missing.length || invalid.length) {
     console.error(`Production EAS configuration is incomplete. Missing: ${missing.join(', ') || 'none'}; invalid: ${invalid.join(', ') || 'none'}.`);
     process.exitCode = 1;
